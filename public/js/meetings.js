@@ -8,9 +8,9 @@
 
   function meetingsOf(cid) { return (D().meetings || []).filter((m) => m.course_id === cid).sort((a, b) => String(a.date + a.period).localeCompare(String(b.date + b.period))); }
 
-  function meetingForm(cid, m) {
+  function meetingForm(cid, m, preset) {
     const isNew = !m;
-    m = m || { course_id: cid, date: App.today(), period: '', topic: '', journal: '' };
+    m = m || Object.assign({ course_id: cid, date: App.today(), period: '', topic: '', journal: '' }, preset || {});
     const studs = C.courseStudents(cid);
     const st = {};
     studs.forEach((s) => { const a = D().att[m.id + '|' + s.id]; st[s.id] = a ? a.status : (isNew ? 'H' : ''); });

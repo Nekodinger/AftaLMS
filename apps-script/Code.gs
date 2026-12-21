@@ -23,12 +23,14 @@ var TABLES = {
   Comments: ['id', 'assessment_id', 'student_id', 'author_id', 'text', 'file', 'created_at'],
   Meetings: ['id', 'course_id', 'date', 'period', 'topic', 'journal', 'created_at'],
   Attendance: ['id', 'meeting_id', 'student_id', 'status', 'note'],
-  Activity: ['id', 'course_id', 'text', 'created_at']
+  Activity: ['id', 'course_id', 'text', 'created_at'],
+  Timetable: ['id', 'course_id', 'day', 'period', 'start', 'end', 'room', 'created_at'],
+  Calendar: ['id', 'title', 'start', 'end', 'type', 'note', 'template', 'created_at']
 };
 var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1 };
 var TOKEN_DAYS = 14;
 var OWNER_EMAIL = 'afta.jadid18@gmail.com'; // owner: admin + teacher, approves new teachers
-var SCHEMA_VERSION = '2';
+var SCHEMA_VERSION = '3';
 var MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ setup */
@@ -434,7 +436,8 @@ function route(b) {
       resetPin: resetPin, enroll: enroll, unenroll: unenroll, saveGroup: saveGroup, deleteGroup: deleteGroup,
       savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
       saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
-      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting, courseCode: courseCode
+      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting, courseCode: courseCode,
+      saveSlot: saveSlot, deleteSlot: deleteSlot, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar
     };
     if (!T[b.action]) throw new Error('Unknown action: ' + b.action);
     return T[b.action](me, b);
@@ -477,7 +480,9 @@ function teacherData(me) {
     commentMeta: comments.map(function (c) { return { assessment_id: c.assessment_id, student_id: c.student_id, author_id: c.author_id, created_at: c.created_at }; }),
     meetings: meetings.map(clean),
     attendance: rows('Attendance').filter(function (a) { return mids[a.meeting_id]; }).map(clean),
-    activity: rows('Activity').filter(inC).slice(-300).map(clean)
+    activity: rows('Activity').filter(inC).slice(-300).map(clean),
+    timetable: rows('Timetable').filter(inC).map(clean),
+    calendar: rows('Calendar').map(clean)
   };
 }
 
@@ -521,7 +526,9 @@ function studentData(me) {
     submissions: rows('Submissions').filter(function (s) { return s.student_id === me.id && aids[s.assessment_id]; }).map(clean),
     scores: rows('Scores').filter(function (s) { return s.student_id === me.id && aids[s.assessment_id] && s.published === true; }).map(clean),
     meetings: meetings.map(function (m) { return { id: m.id, course_id: m.course_id, date: m.date, period: m.period, topic: m.topic }; }),
-    attendance: rows('Attendance').filter(function (a) { return a.student_id === me.id && mids[a.meeting_id]; }).map(clean)
+    attendance: rows('Attendance').filter(function (a) { return a.student_id === me.id && mids[a.meeting_id]; }).map(clean),
+    timetable: rows('Timetable').filter(function (t) { return cids[t.course_id]; }).map(clean),
+    calendar: rows('Calendar').map(clean)
   };
 }
 
@@ -870,4 +877,64 @@ function deleteMeeting(me, b) {
   removeWhere('Attendance', function (a) { return a.meeting_id === b.id; });
   remove('Meetings', b.id);
   return { ok: true };
+}
+
+/* ------------------------------------------- timetable + academic calendar */
+
+function saveSlot(me, b) {
+  var t = b.slot || {};
+  ownCourse(me, t.course_id);
+  var day = Number(t.day);
+  if (!(day >= 1 && day <= 7)) throw new Error('Pilih hari.');
+  var data = { course_id: t.course_id, day: day, period: String(t.period || ''), start: String(t.start || ''), end: String(t.end || ''), room: String(t.room || '') };
+  if (t.id) { var cur = find('Timetable', t.id); if (!cur) throw new Error('Not found'); ownCourse(me, cur.course_id); return clean(update('Timetable', t.id, data)); }
+  return clean(insert('Timetable', data));
+}
+
+function deleteSlot(me, b) {
+  var t = find('Timetable', b.id);
+  if (t) { ownCourse(me, t.course_id); remove('Timetable', b.id); }
+  return { ok: true };
+}
+
+var EVENT_TYPES = ['holiday', 'exam', 'event', 'term'];
+
+function saveEvent(me, b) {
+  if (!isAdmin(me)) throw new Error('Hanya admin yang bisa mengubah kalender akademik.');
+  var e = b.event || {};
+  var data = { title: String(e.title || '').trim(), start: String(e.start || ''), end: String(e.end || e.start || ''), type: EVENT_TYPES.indexOf(e.type) >= 0 ? e.type : 'event', note: String(e.note || ''), template: false };
+  if (!data.title || !/^\d{4}-\d{2}-\d{2}$/.test(data.start)) throw new Error('Judul dan tanggal wajib diisi.');
+  if (data.end < data.start) data.end = data.start;
+  return clean(e.id ? update('Calendar', e.id, data) : insert('Calendar', data));
+}
+
+function deleteEvent(me, b) {
+  if (!isAdmin(me)) throw new Error('Not allowed');
+  if (b.templates) { removeWhere('Calendar', function (e) { return e.template === true; }); return { ok: true }; }
+  remove('Calendar', b.id);
+  return { ok: true };
+}
+
+/** Placeholder academic year (July-June) so the calendar is not empty; every row is marked as a template. */
+function seedCalendar(me, b) {
+  if (!isAdmin(me)) throw new Error('Not allowed');
+  var y = Number(b.year) || new Date().getFullYear();
+  var d = function (yy, m, dd) { return yy + '-' + ('0' + m).slice(-2) + '-' + ('0' + dd).slice(-2); };
+  var list = [
+    ['Hari pertama tahun ajaran (contoh)', d(y, 7, 13), d(y, 7, 13), 'term'],
+    ['Masa Pengenalan Lingkungan Sekolah (contoh)', d(y, 7, 13), d(y, 7, 15), 'event'],
+    ['Hari Kemerdekaan RI - upacara (contoh)', d(y, 8, 17), d(y, 8, 17), 'event'],
+    ['Penilaian Tengah Semester 1 (contoh)', d(y, 9, 21), d(y, 9, 25), 'exam'],
+    ['Penilaian Akhir Semester 1 (contoh)', d(y, 12, 1), d(y, 12, 11), 'exam'],
+    ['Pembagian rapor semester 1 (contoh)', d(y, 12, 18), d(y, 12, 18), 'term'],
+    ['Libur semester 1 (contoh)', d(y, 12, 21), d(y + 1, 1, 3), 'holiday'],
+    ['Awal semester 2 (contoh)', d(y + 1, 1, 4), d(y + 1, 1, 4), 'term'],
+    ['Penilaian Tengah Semester 2 (contoh)', d(y + 1, 3, 15), d(y + 1, 3, 19), 'exam'],
+    ['Libur Hari Raya (contoh)', d(y + 1, 3, 29), d(y + 1, 4, 9), 'holiday'],
+    ['Penilaian Akhir Tahun (contoh)', d(y + 1, 5, 31), d(y + 1, 6, 11), 'exam'],
+    ['Pembagian rapor kenaikan kelas (contoh)', d(y + 1, 6, 18), d(y + 1, 6, 18), 'term'],
+    ['Libur akhir tahun ajaran (contoh)', d(y + 1, 6, 21), d(y + 1, 7, 9), 'holiday']
+  ];
+  insertMany('Calendar', list.map(function (r) { return { title: r[0], start: r[1], end: r[2], type: r[3], note: 'Template, ganti dengan kalender resmi sekolah', template: true }; }));
+  return rows('Calendar').map(clean);
 }

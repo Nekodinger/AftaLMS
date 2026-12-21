@@ -12,7 +12,7 @@
   function shell(inner, active) {
     const u = S.user || {};
     const teacher = u.role === 'teacher';
-    const menu = [['#/', 'home', t('dashboard'), 'home']];
+    const menu = [['#/', 'home', t('dashboard'), 'home'], ['#/courses', 'book', t('courses') + ' ▾', 'courses'], ['#/timetable', 'clock', t('timetable'), 'timetable'], ['#/calendar', 'calendar', t('calendar'), 'calendar']];
     if (teacher) menu.push(['#/students', 'users', t('students'), 'students']);
     if (u.admin) menu.push(['#/admin', 'shield', t('admin'), 'admin', pendingCount()]);
     menu.push(['#/settings', 'settings', t('settings'), 'settings']);
@@ -27,11 +27,24 @@
         <div class="avatar" id="av" title="${esc(u.name || '')}">${esc(initials(u.name))}</div>
       </header>
       <nav class="menubar">
-        ${menu.map(([h, ic, l, k, n]) => `<a href="${h}" class="${active === k ? 'on' : ''}">${icon(ic)}${l}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
-        ${courses.slice(0, 8).map((c) => `<a href="#/c/${c.id}/stream" class="${active === c.id ? 'on' : ''}">${icon('book')}${esc(c.subject)} · ${esc(c.classes)}</a>`).join('')}
+        ${menu.map(([h, ic, l, k, n]) => `<a href="${h}" class="${active === k || (k === 'courses' && D().byId && D().byId[active]) ? 'on' : ''}" ${k === 'courses' ? 'id="cmenu"' : ''}>${icon(ic)}${l}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
       </nav>
       <main class="wrap" id="main">${inner}</main>`;
     $('#refresh').onclick = async () => { await App.load(); App.render(); toast(t('saved')); };
+    $('#cmenu').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const old = $('.cdrop'); if (old) return old.remove();
+      const r = e.currentTarget.getBoundingClientRect();
+      const m = document.createElement('div');
+      m.className = 'umenu cdrop';
+      m.style.cssText = `left:${Math.max(8, r.left)}px;right:auto;top:${r.bottom + 4}px;position:fixed;max-height:60vh;overflow:auto;min-width:280px`;
+      m.innerHTML = `<div class="h"><b>${teacher ? (App.lang() === 'id' ? 'Kelas yang saya ajar' : 'Courses I teach') : t('myCourses')}</b> <span class="muted small">(${courses.length})</span></div>` +
+        (courses.map((c) => `<a href="#/c/${c.id}/stream"><span>${subjIcon(c.subject)}</span><span><b>${esc(c.subject)}</b><br><span class="small muted">${esc(c.classes)}</span></span></a>`).join('') || `<div class="small muted" style="padding:10px">${t('noData')}</div>`) +
+        `<a href="#/courses" style="border-top:1px solid var(--line);margin-top:4px">${icon('book')}${App.lang() === 'id' ? 'Lihat semua kelas' : 'All courses'}</a>`;
+      document.body.appendChild(m);
+      setTimeout(() => document.addEventListener('click', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+      $$('a', m).forEach((a) => a.addEventListener('click', () => m.remove()));
+    };
     $('#srch').onclick = () => App.palette();
     $('#av').onclick = (e) => {
       e.stopPropagation();
@@ -164,13 +177,14 @@
       <div class="cols dash"><div><div class="card"><div class="ch"><span class="ic">${icon('book')}</span><h3>${t('myCourses')}</h3><span class="grow"></span><button class="pri sm" id="new">${icon('plus')}${t('newCourse')}</button></div>
         ${active.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${App.lang() === 'id' ? 'Belum ada kelas. Buat kelas pertama, lalu tambahkan siswa atau bagikan kode kelas.' : 'No courses yet. Create one, then add students or share the class code.'}</div>`}
         ${arch.length ? `<h3 style="margin-top:22px" class="muted">${t('archived')}</h3><div class="grid">${archCards}</div>` : ''}</div></div>
-      <div class="stack"><div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
+      <div class="stack">${Schedule.todayCard()}${Schedule.agendaCard()}<div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
         <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="#/students"><span class="ic">${icon('users')}</span>${t('importStudents')}</a>
         ${S.user.admin ? `<a href="#/admin"><span class="ic">${icon('shield')}</span>${t('admin')}${pend ? ` <span class="chip bad">${pend}</span>` : ''}</a>` : ''}<a href="#/settings"><span class="ic">${icon('settings')}</span>${t('settings')}</a></div></div>
         <div class="card"><div class="ch"><span class="ic">${icon('flag')}</span><h3>${App.lang() === 'id' ? 'Perlu ditindaklanjuti' : 'To follow up'}</h3></div>
         ${[pend ? `<a href="#/admin">${pend} ${App.lang() === 'id' ? 'pendaftaran guru menunggu persetujuan' : 'teacher sign-ups waiting for approval'}</a>` : '', toMarkAll ? `${toMarkAll} ${App.lang() === 'id' ? 'kiriman belum dinilai' : 'submissions not marked yet'}` : '', riskAll ? `${riskAll} ${App.lang() === 'id' ? 'siswa At risk (lihat Course 360)' : 'students at risk (see Course 360)'}` : '', noJournal ? `${noJournal} ${App.lang() === 'id' ? 'jurnal mengajar kosong' : 'empty teaching journals'}` : ''].filter(Boolean).map((x) => `<div style="margin-bottom:8px">• ${x}</div>`).join('') || `<p class="muted">${App.lang() === 'id' ? 'Semua beres.' : 'All clear.'}</p>`}</div></div></div>`, 'home');
     $('#new').onclick = () => courseForm();
     $('#qa1').onclick = () => courseForm();
+    Schedule.bindToday();
   }
 
   /* ---------------- students admin ---------------- */
@@ -563,5 +577,5 @@
     };
   }
 
-  window.Teacher = { pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
+  window.Teacher = { courseForm, pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
 })();

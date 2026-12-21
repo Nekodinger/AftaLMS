@@ -86,6 +86,7 @@
       iam: 'Saya mendaftar sebagai', student: 'Siswa', teacher: 'Guru', forgot: 'Lupa password?', sendCode: 'Kirim kode', code: 'Kode dari email',
       admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Gabung kelas', classCode: 'Kode kelas', join: 'Gabung', pending: 'Menunggu',
       approve: 'Setujui', reject: 'Tolak', role: 'Peran', status: 'Status', searchMenu: 'Cari menu, kelas, siswa…', myCourses: 'Kelas saya',
+      timetable: 'Jadwal', calendar: 'Kalender', todayLessons: 'Pelajaran hari ini', agenda: 'Agenda', day: 'Hari', start: 'Mulai', end: 'Selesai', room: 'Ruang',
       quickActions: 'Aksi cepat', active: 'Aktif', inactive: 'Nonaktif', makeAdmin: 'Jadikan admin', removeAdmin: 'Cabut admin',
     },
     en: {
@@ -113,6 +114,7 @@
       iam: 'I am registering as', student: 'Student', teacher: 'Teacher', forgot: 'Forgot password?', sendCode: 'Send code', code: 'Code from email',
       admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Join a class', classCode: 'Class code', join: 'Join', pending: 'Pending',
       approve: 'Approve', reject: 'Reject', role: 'Role', status: 'Status', searchMenu: 'Search menus, classes, students…', myCourses: 'My courses',
+      timetable: 'Timetable', calendar: 'Calendar', todayLessons: "Today's lessons", agenda: 'Agenda', day: 'Day', start: 'Start', end: 'End', room: 'Room',
       quickActions: 'Quick actions', active: 'Active', inactive: 'Inactive', makeAdmin: 'Make admin', removeAdmin: 'Remove admin',
     },
   };
@@ -205,7 +207,7 @@
   function index() {
     const d = S.data;
     d.byId = {};
-    ['courses', 'students', 'assessments', 'topics', 'meetings', 'groups'].forEach((k) => (d[k] || []).forEach((x) => { d.byId[x.id] = x; }));
+    ['courses', 'students', 'assessments', 'topics', 'meetings', 'groups', 'timetable', 'calendar'].forEach((k) => (d[k] || []).forEach((x) => { d.byId[x.id] = x; }));
     d.score = {}; (d.scores || []).forEach((s) => { d.score[s.assessment_id + '|' + s.student_id] = s; });
     d.sub = {}; (d.submissions || []).forEach((s) => { d.sub[s.assessment_id + '|' + s.student_id] = s; });
     d.att = {}; (d.attendance || []).forEach((a) => { d.att[a.meeting_id + '|' + a.student_id] = a; });

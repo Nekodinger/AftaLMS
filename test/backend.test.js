@@ -191,3 +191,32 @@ console.log('backend: all checks passed');
   assert.notStrictEqual(nc.code, cOwn.code);
   console.log('backend v2: all checks passed');
 }
+
+// ---------- v3: timetable + calendar ----------
+{
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const sariU = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'sari@school.id');
+  call({ action: 'adminUpdateUser', token: O, id: sariU.id, admin: false });
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  rt.props.SCHEMA_VERSION = '2';
+  const D0 = call({ action: 'data', token: O });
+  assert.ok(Array.isArray(D0.timetable) && Array.isArray(D0.calendar), 'v3 tables migrated');
+  const cid = D0.courses[0].id;
+  const slot = call({ action: 'saveSlot', token: O, slot: { course_id: cid, day: 1, period: '1-2', start: '07:30', end: '08:50', room: 'Lab Komputer' } });
+  assert.strictEqual(slot.start, '07:30', 'time kept as text');
+  fail({ action: 'saveSlot', token: O, slot: { course_id: cid, day: 9 } });
+  const other = call({ action: 'saveCourse', token: Sari, course: { subject: 'Kimia', classes: '8 B' } });
+  fail({ action: 'saveSlot', token: O, slot: { course_id: other.id, day: 2 } });
+  assert.strictEqual(call({ action: 'data', token: Sari }).timetable.length, 0, 'teachers only get their own slots');
+  fail({ action: 'saveEvent', token: Sari, event: { title: 'x', start: '2027-01-01' } });
+  const seeded = call({ action: 'seedCalendar', token: O, year: 2027 });
+  assert.strictEqual(seeded.filter((e) => e.template).length, 13);
+  assert.strictEqual(seeded[0].start, '2027-07-13', 'calendar date kept as text');
+  const ev = call({ action: 'saveEvent', token: O, event: { title: 'Rapat guru', start: '2027-07-10', type: 'event' } });
+  assert.strictEqual(ev.end, '2027-07-10');
+  assert.strictEqual(call({ action: 'data', token: Sari }).calendar.length, 14, 'everyone reads the calendar');
+  call({ action: 'deleteEvent', token: O, templates: true });
+  assert.strictEqual(call({ action: 'data', token: O }).calendar.length, 1, 'templates removed, real event kept');
+  call({ action: 'deleteSlot', token: O, id: slot.id });
+  console.log('backend v3: all checks passed');
+}

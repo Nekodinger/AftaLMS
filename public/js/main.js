@@ -84,6 +84,9 @@
     const items = [];
     const add = (grp, label, hint, href) => items.push({ grp, label, hint, href });
     add('Menu', t('dashboard'), '', '#/');
+    add('Menu', t('courses'), '', '#/courses');
+    add('Menu', t('timetable'), '', '#/timetable');
+    add('Menu', t('calendar'), '', '#/calendar');
     if (isT()) add('Menu', t('students'), '', '#/students');
     if (S.user.admin) add('Menu', t('admin'), '', '#/admin');
     add('Menu', t('settings'), '', '#/settings');
@@ -134,6 +137,9 @@
   on('/students', guard(() => (isT() ? Teacher.studentsAdmin() : Student.home())));
   on('/students\\?q=(.*)', guard((q) => { if (!isT()) return Student.home(); Teacher.studentsAdmin(); const i = $('#q'); if (i) { i.value = q; i.dispatchEvent(new Event('input')); } }));
   on('/admin', guard(() => Admin.page()));
+  on('/courses', guard(() => Schedule.coursesPage()));
+  on('/timetable', guard(() => Schedule.timetable()));
+  on('/calendar', guard(() => Schedule.calendar()));
   on('/settings', guard(() => Teacher.settings()));
   on('/c/:id', guard((id) => Teacher.stream(id)));
   on('/c/:id/a/:aid', guard((id, aid) => Teacher.grading(id, aid)));
