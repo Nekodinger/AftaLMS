@@ -451,5 +451,11 @@ console.log('backend: all checks passed');
   const ownerId = call({ action: 'data', token: O }).me.id;
   call({ action: 'saveCourse', token: O, course: Object.assign({}, kimia, { teacher_id: ownerId }) });
   assert.ok(!call({ action: 'data', token: Sari }).courses.some((x) => x.id === kimia.id), 'teacher loses the course after reassignment');
+  // calendar bulk import
+  fail({ action: 'importCalendar', token: Sari, events: [] });
+  const ic = call({ action: 'importCalendar', token: O, replace: true, events: [{ title: 'Libur', start: '2027-01-01', end: '2027-01-03', type: 'holiday' }, { title: 'x', start: 'bad' }, { title: 'Ujian', start: '2027-02-01', type: 'exam', note: 'n' }] });
+  assert.strictEqual(ic.length, 2);
+  assert.strictEqual(call({ action: 'data', token: O }).calendar.length, 2, 'replace clears the old calendar');
+  assert.strictEqual(call({ action: 'data', token: O }).calendar[0].end, '2027-01-03');
   console.log('backend v7: all checks passed');
 }

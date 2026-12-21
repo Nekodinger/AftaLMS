@@ -113,7 +113,7 @@
         <a href="#/settings">${icon('settings')}${t('settings')}</a><button id="rf">${icon('refresh')}${t('refresh')}</button><button id="lo">${icon('logout')}${t('logout')}</button>`);
       if (!m) return;
       $('#rf', m).onclick = async () => { m.remove(); await App.load(); App.render(); toast(t('saved')); };
-      $('#lo', m).onclick = () => { m.remove(); App.LS.del('token'); S.data = null; S.adminUsers = null; location.hash = '#/login'; };
+      $('#lo', m).onclick = () => { m.remove(); App.LS.del('token'); App.clearCache(); S.data = null; S.adminUsers = null; location.hash = '#/login'; };
     };
     return $('#main');
   }

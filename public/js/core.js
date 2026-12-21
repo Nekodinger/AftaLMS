@@ -194,7 +194,7 @@
     let j;
     try { j = await res.json(); } catch (e) { throw new Error('Server error ' + res.status); }
     if (!j.ok) {
-      if (j.error === 'AUTH') { LS.del('token'); location.hash = '#/login'; throw new Error(lang === 'id' ? 'Sesi berakhir, silakan masuk lagi.' : 'Session expired, please sign in again.'); }
+      if (j.error === 'AUTH') { LS.del('token'); clearCache(); location.hash = '#/login'; throw new Error(lang === 'id' ? 'Sesi berakhir, silakan masuk lagi.' : 'Session expired, please sign in again.'); }
       throw new Error(j.error);
     }
     return j.data;
@@ -316,15 +316,34 @@
     d.att = {}; (d.attendance || []).forEach((a) => { d.att[a.meeting_id + '|' + a.student_id] = a; });
   }
   const school = () => (S.data && S.data.school) || LS.get('school', '') || CFG.SCHOOL || '';
-  async function load() {
-    S.data = await api('data');
-    if (S.data.school) LS.set('school', S.data.school);
-    S.user = S.data.me;
+  /* Data is cached on this device so the app opens instantly; a fresh copy is fetched right after. */
+  const CACHE_KEY = 'cache_v1';
+  function useData(d) {
+    S.data = d;
+    if (d.school) LS.set('school', d.school);
+    S.user = d.me;
     LS.set('user', S.user);
+    S.adminUsers = d.admin_users || null;
     index();
-    S.adminUsers = null;
-    if (S.user.admin) { try { S.adminUsers = await api('adminUsers'); } catch (e) { S.adminUsers = null; } }
   }
+  async function load() {
+    const d = await api('data');
+    if (d.me && d.me.admin && !d.admin_users) { try { d.admin_users = await api('adminUsers'); } catch (e) { /* older backend */ } }
+    useData(d);
+    try { localStorage.setItem('aftalms_' + CACHE_KEY, JSON.stringify({ at: Date.now(), token: String(LS.get('token', '')).slice(-16), data: d })); } catch (e) { clearCache(); }
+    S.loadedAt = Date.now();
+  }
+  /** Use the copy saved on this device (same login only). Returns true when there was one. */
+  function loadCached() {
+    try {
+      const c = JSON.parse(localStorage.getItem('aftalms_' + CACHE_KEY) || 'null');
+      if (!c || !c.data || c.token !== String(LS.get('token', '')).slice(-16) || Date.now() - c.at > 7 * 864e5) return false;
+      useData(c.data);
+      S.loadedAt = 0;
+      return true;
+    } catch (e) { return false; }
+  }
+  function clearCache() { try { localStorage.removeItem('aftalms_' + CACHE_KEY); } catch (e) { /* ignore */ } }
   function upsert(list, obj, key) {
     key = key || 'id';
     const arr = S.data[list] || (S.data[list] = []);
@@ -348,6 +367,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { sw, loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { loadCached, clearCache, sw, loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();

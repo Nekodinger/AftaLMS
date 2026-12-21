@@ -504,7 +504,11 @@ function route(b) {
   if (!reads[b.action]) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
   try {
     if (b.action === 'me') return publicUser(me);
-    if (b.action === 'data') return me.role === 'teacher' ? teacherData(me) : studentData(me);
+    if (b.action === 'data') {
+      var d = me.role === 'teacher' ? teacherData(me) : studentData(me);
+      if (isAdmin(me)) d.admin_users = adminUsers(me); // one round trip instead of two
+      return d;
+    }
     if (b.action === 'thread') return thread(me, b);
     if (b.action === 'comment') return addComment(me, b);
     if (b.action === 'upload') return upload(me, b);
@@ -527,7 +531,7 @@ function route(b) {
       savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
       saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
       publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting,
-      saveSlot: saveSlot, saveSlots: saveSlots, deleteSlot: deleteSlot, importTimetable: importTimetable, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar,
+      saveSlot: saveSlot, saveSlots: saveSlots, deleteSlot: deleteSlot, importTimetable: importTimetable, saveEvent: saveEvent, deleteEvent: deleteEvent, importCalendar: importCalendar, seedCalendar: seedCalendar,
       saveLessonPlan: saveLessonPlan, deleteLessonPlan: deleteLessonPlan, saveTermReports: saveTermReports, publishTermReports: publishTermReports,
       saveDiplomaReq: saveDiplomaReq, deleteDiplomaReq: deleteDiplomaReq, saveDiplomaRecord: saveDiplomaRecord,
       giveCards: giveCards, deleteCard: deleteCard, setActiveTerm: setActiveTerm
@@ -1102,6 +1106,18 @@ function saveEvent(me, b) {
   if (!data.title || !/^\d{4}-\d{2}-\d{2}$/.test(data.start)) throw new Error('Judul dan tanggal wajib diisi.');
   if (data.end < data.start) data.end = data.start;
   return clean(e.id ? update('Calendar', e.id, data) : insert('Calendar', data));
+}
+
+/** Bulk calendar import (admin). replace=true clears the whole calendar first. */
+function importCalendar(me, b) {
+  if (!isAdmin(me)) throw new Error('Hanya admin yang bisa mengubah kalender akademik.');
+  var list = (b.events || []).map(function (e) {
+    var d = { title: String(e.title || '').trim(), start: String(e.start || ''), end: String(e.end || e.start || ''), type: EVENT_TYPES.indexOf(e.type) >= 0 ? e.type : 'event', note: String(e.note || ''), template: false };
+    if (d.end < d.start) d.end = d.start;
+    return d;
+  }).filter(function (d) { return d.title && /^\d{4}-\d{2}-\d{2}$/.test(d.start); });
+  if (b.replace) purge('Calendar', function () { return true; });
+  return insertMany('Calendar', list).map(clean);
 }
 
 function deleteEvent(me, b) {

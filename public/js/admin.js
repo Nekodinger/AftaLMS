@@ -65,13 +65,105 @@
       <div class="field"><label>${L('Nama sekolah', 'School name')}</label><input id="sn" value="${esc(App.school())}" maxlength="120"></div>
       <p class="small muted">${L('Tampil di header, halaman masuk, dan cetakan rapor untuk semua pengguna.', 'Shown in the header, on the sign-in page and on printed reports for everyone.')}</p>
       <div class="field"><label>${L('Semester aktif', 'Active term')}</label><input id="st" value="${esc(S.data.activeTerm || '')}" placeholder="Semester 1 - 2027/2028"></div>
-      <button class="pri" id="ss">${t('save')}</button></div>`, 'admin');
+      <button class="pri" id="ss">${t('save')}</button></div>
+      <div class="card" style="max-width:860px;margin-top:16px"><div class="ch"><span class="ic">${icon('upload')}</span><h3>${L('Impor data sekolah (dari Edunav)', 'Import school data (from Edunav)')}</h3></div>
+        <p class="small muted">${L('Unggah file bundle JSON (kelas, siswa, kalender akademik, jadwal). Kelas yang sudah ada dipakai ulang dan siswa dengan NIS yang sama tidak dibuat dua kali, jadi aman diulang.', 'Upload a JSON bundle (courses, students, academic calendar, timetable). Existing courses are reused and students with the same NIS are not duplicated, so it is safe to run again.')}</p>
+        <label class="drop" id="bx-drop">${icon('upload')}<span id="bx-fn">${L('Pilih atau seret file .json', 'Choose or drop a .json file')}</span><input type="file" id="bx-f" accept=".json,application/json" hidden></label>
+        <div id="bx-body"></div></div>`, 'admin');
+    bundleImport();
     $('#ss').onclick = (e) => busy(e.target, async () => {
       const r = await api('setSchool', { name: $('#sn').value });
       S.data.school = r.school; App.LS.set('school', r.school);
       if ($('#st').value.trim() !== (S.data.activeTerm || '')) S.data.activeTerm = (await api('setActiveTerm', { term: $('#st').value })).activeTerm;
       schoolPage(); toast(t('saved'));
     });
+  }
+
+  function bundleImport() {
+    let B = null;
+    const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const fix = (x) => { const m = String(x || '').trim().match(/^(\d{1,2})[:.](\d{2})$/); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+    const show = () => {
+      const per = new Set();
+      (B.timetable || []).forEach((x) => { const [a, z] = String(x.period).split('-').map(Number); for (let p = a; p <= (z || a); p++) per.add(p); });
+      const ps = [...per].sort((a, b) => a - b);
+      const bell = B.periods || {};
+      $('#bx-body').innerHTML = `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:14px 0">
+          ${[[L('Kelas/klub', 'Courses'), (B.courses || []).length], [t('students'), (B.students || []).length], [L('Agenda kalender', 'Calendar events'), (B.calendar || []).length], [L('Jam pelajaran', 'Timetable slots'), (B.timetable || []).length]].map(([k, v]) => `<div class="card stat"><div class="small muted">${k}</div><div class="big">${v}</div></div>`).join('')}</div>
+        <div class="small muted" style="margin-bottom:6px">${L('Sumber', 'Source')}: ${esc(B.source || '-')} · ${esc(B.school || '')} · ${esc(B.term || '')}</div>
+        ${ps.length ? `<h3 style="margin-top:14px">${L('Jam bel (opsional)', 'Bell times (optional)')}</h3><p class="small muted">${L('Edunav tidak menyimpan jam per jam-ke. Isi di sini agar timeline Dashboard menampilkan jam; boleh dikosongkan dan diisi nanti di halaman Jadwal.', 'Edunav does not store times per period. Fill them in so the Dashboard timeline shows times, or leave empty and edit later on the Timetable page.')}</p>
+          <div class="bells">${ps.map((p) => `<div class="bell"><b>${L('Jam', 'P')} ${p}</b><input type="time" data-bs="${p}" value="${esc(fix((bell[p] || {}).start))}"><input type="time" data-be="${p}" value="${esc(fix((bell[p] || {}).end))}"></div>`).join('')}</div>` : ''}
+        <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+          ${B.school ? App.sw('id="bx-school"', !App.school(), L(`Pakai nama sekolah "${esc(B.school)}" dan semester "${esc(B.term || '')}"`, `Use school name "${esc(B.school)}" and term "${esc(B.term || '')}"`)) : ''}
+          ${App.sw('id="bx-cal" checked', true, L('Ganti seluruh kalender akademik dengan isi file', 'Replace the whole academic calendar with the file'))}
+          ${App.sw('id="bx-tt" checked', true, L('Ganti jadwal lama kelas-kelas yang diimpor', 'Replace existing slots of the imported courses'))}</div>
+        <div class="row" style="margin-top:14px"><button class="pri" id="bx-go">${icon('upload')}${L('Mulai impor', 'Start import')}</button></div>
+        <div id="bx-log" class="bxlog"></div>`;
+      $('#bx-go').onclick = (e) => busy(e.target, run, L('Mengimpor…', 'Importing…'));
+    };
+    const log = (txt, cls) => { const el = document.createElement('div'); el.className = cls || ''; el.innerHTML = txt; $('#bx-log').appendChild(el); return el; };
+    async function run() {
+      $('#bx-log').innerHTML = '';
+      const step = (txt) => log(`<span class="spin sm"></span> ${txt}`, 'run');
+      const done = (el, txt) => { el.className = 'ok'; el.innerHTML = '✓ ' + txt; };
+      if ($('#bx-school') && $('#bx-school').checked) { const el = step(L('Nama sekolah & semester', 'School name & term')); await api('setSchool', { name: B.school }); if (B.term) await api('setActiveTerm', { term: B.term }); done(el, L('Nama sekolah & semester diatur', 'School name & term set')); }
+      // courses
+      let el = step(L('Membuat kelas…', 'Creating courses…'));
+      const all = (S.data.all_courses || S.data.courses || []).slice();
+      const teachers = S.data.teachers || [];
+      const ids = {}; let made = 0;
+      for (const c of B.courses || []) {
+        const ex = all.find((x) => norm(x.subject) === norm(c.subject) && norm(x.classes) === norm(c.classes) && !x.archived);
+        if (ex) { ids[c.key] = ex.id; continue; }
+        const tch = (c.teacher && teachers.find((x) => norm(x.name) === norm(c.teacher))) || (B.teacher && teachers.find((x) => norm(x.name) === norm(B.teacher))) || S.user;
+        const r = await api('saveCourse', { course: { subject: c.subject, classes: c.classes || '', grade: c.grade || '', term: B.term || S.data.activeTerm || '', kind: c.kind === 'club' ? 'club' : 'course', teacher_id: tch.id } });
+        ids[c.key] = r.id; all.push(r); made++;
+        el.innerHTML = `<span class="spin sm"></span> ${L('Membuat kelas', 'Creating courses')} ${made}…`;
+      }
+      done(el, `${(B.courses || []).length} ${L('kelas siap', 'courses ready')} (${made} ${L('baru', 'new')})`);
+      // students per course, in small batches
+      el = step(L('Memasukkan siswa…', 'Adding students…'));
+      const byNis = {}; (B.students || []).forEach((x) => (byNis[x.nis || x.name] = x));
+      const creds = []; let n = 0;
+      for (const c of B.courses || []) {
+        const list = (c.students || []).map((k) => byNis[k]).filter(Boolean);
+        for (let i = 0; i < list.length; i += 25) {
+          const r = await api('importStudents', { courseId: ids[c.key], rows: list.slice(i, i + 25).map((x) => ({ name: x.name, nis: x.nis || '', 'class': x['class'] || '' })) });
+          creds.push(...r.credentials); n += Math.min(25, list.length - i);
+          el.innerHTML = `<span class="spin sm"></span> ${L('Memasukkan siswa', 'Adding students')} ${n}…`;
+        }
+      }
+      const loose = (B.students || []).filter((x) => !(B.courses || []).some((c) => (c.students || []).includes(x.nis || x.name)));
+      if (loose.length) { const r = await api('importStudents', { rows: loose }); creds.push(...r.credentials); }
+      done(el, `${(B.students || []).length} ${L('siswa', 'students')} (${creds.length} ${L('akun baru', 'new accounts')})`);
+      // calendar
+      if ((B.calendar || []).length) { el = step(L('Kalender akademik…', 'Academic calendar…')); const r = await api('importCalendar', { events: B.calendar, replace: $('#bx-cal').checked }); done(el, `${r.length} ${L('agenda kalender', 'calendar events')}`); }
+      // timetable with bell times
+      if ((B.timetable || []).length) {
+        el = step(L('Jadwal pelajaran…', 'Timetable…'));
+        const bs = (p) => ($(`[data-bs="${p}"]`) || {}).value || '', be = (p) => ($(`[data-be="${p}"]`) || {}).value || '';
+        const slots = B.timetable.filter((x) => ids[x.course]).map((x) => { const [a, z] = String(x.period).split('-').map(Number); return { course_id: ids[x.course], day: x.day, period: x.period, start: x.start || bs(a), end: x.end || be(z || a), room: x.room || '', group: 'edu_' + String(x.course).slice(-8) }; });
+        const r = await api('importTimetable', { slots, replace: $('#bx-tt').checked });
+        done(el, `${r.slots.length} ${L('jam pelajaran', 'timetable slots')}`);
+      }
+      el = step(L('Memuat ulang data…', 'Reloading…')); await App.load(); done(el, L('Selesai', 'Done'));
+      if (creds.length) {
+        const csv = 'Nama,Kelas,Username,PIN\n' + creds.map((c) => [c.name, c['class'], c.username, c.pin].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+        log(`<p class="small">${L('Akun siswa baru dibuat dengan PIN acak. Unduh daftar ini sekarang karena PIN tidak bisa dilihat lagi (bisa direset nanti).', 'New student accounts were created with random PINs. Download the list now; PINs cannot be shown again (they can be reset later).')}</p><a class="btn pri" download="akun-siswa.csv" href="${url}">${icon('upload')}${L('Unduh akun siswa (CSV)', 'Download student accounts (CSV)')}</a>`);
+      }
+      toast(L('Impor selesai', 'Import finished'));
+    }
+    const load = async (f) => {
+      if (!f) return;
+      try { B = JSON.parse(await f.text()); if (!B.courses && !B.students && !B.calendar) throw new Error('x'); } catch (e) { return toast(L('File JSON tidak dikenali.', 'Unrecognised JSON file.'), true); }
+      $('#bx-fn').innerHTML = `<b>${esc(f.name)}</b>`; $('#bx-drop').classList.add('on'); show();
+    };
+    $('#bx-f').onchange = (e) => load(e.target.files[0]);
+    const dz = $('#bx-drop');
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('over'); };
+    dz.ondragleave = () => dz.classList.remove('over');
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('over'); load(e.dataTransfer.files[0]); };
   }
 
   function page() {

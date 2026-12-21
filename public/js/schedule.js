@@ -334,10 +334,12 @@
         ${Object.keys(T).map((k) => `<span class="chip ${T[k][1]}">${T[k][0]}</span>`).join('')}<span class="grow"></span>
         ${admin ? `${!list.length ? `<button id="seed">${L('Isi template', 'Fill with template')} ${y}/${y + 1}</button>` : ''}${hasTpl ? `<button class="danger" id="untpl">${L('Hapus semua contoh', 'Remove all samples')}</button>` : ''}<button class="pri" id="add">${icon('plus')}${L('Agenda baru', 'New event')}</button>` : ''}</div></div>
       ${hasTpl ? `<div class="note" style="margin-bottom:14px">${L('Agenda bertanda <b>(contoh)</b> adalah template. Ganti atau hapus setelah kalender resmi sekolah keluar.', 'Events marked <b>(contoh)</b> are a template. Replace or remove them once the official school calendar is out.')}</div>` : ''}
-      ${list.length ? Object.keys(months).sort().map((k) => `<div class="card" style="margin-bottom:14px"><h3>${new Date(k + '-01T00:00:00').toLocaleDateString(App.lang() === 'id' ? 'id-ID' : 'en-GB', { month: 'long', year: 'numeric' })}</h3>
+      ${list.length ? Object.keys(months).sort().map((k) => `<div class="card" data-month="${k}" style="margin-bottom:14px"><h3>${new Date(k + '-01T00:00:00').toLocaleDateString(App.lang() === 'id' ? 'id-ID' : 'en-GB', { month: 'long', year: 'numeric' })}</h3>
         ${months[k].map((e) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line);flex-wrap:nowrap;${(e.end || e.start) < today ? 'opacity:.55' : ''}"><div class="small nowrap" style="min-width:190px">${evDate(e)}</div><div class="grow"><b>${esc(e.title)}</b>${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ''}</div>
           <span class="chip ${T[e.type] ? T[e.type][1] : ''}">${T[e.type] ? T[e.type][0] : esc(e.type)}</span>${admin ? `<button class="sm" data-ev="${e.id}">${t('edit')}</button>` : ''}</div>`).join('')}</div>`).join('')
         : `<div class="card empty">${admin ? L('Kalender masih kosong. Klik "Isi template" untuk contoh satu tahun ajaran, lalu sesuaikan.', 'The calendar is empty. Click "Fill with template" for a sample school year, then adjust it.') : L('Kalender akademik belum diisi admin.', 'The academic calendar has not been filled in yet.')}</div>`}`, 'calendar');
+    const cur = $(`[data-month="${today.slice(0, 7)}"]`) || $$('[data-month]').find((x) => x.dataset.month >= today.slice(0, 7));
+    if (cur && cur !== $('[data-month]')) setTimeout(() => cur.scrollIntoView({ block: 'start' }), 0);
     if (admin) {
       $('#add').onclick = () => eventForm();
       $$('[data-ev]').forEach((b) => (b.onclick = () => eventForm(D().byId[b.dataset.ev])));

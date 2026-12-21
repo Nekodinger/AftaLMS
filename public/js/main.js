@@ -132,6 +132,11 @@
   /* ---------------- routes ---------------- */
   async function need() {
     if (!LS.get('token', '')) { location.hash = '#/login'; return false; }
+    if (!S.data && App.loadCached()) {
+      // Show the saved copy now, refresh quietly, redraw when the fresh data arrives (unless a dialog is open).
+      App.load().then(() => { if (!document.querySelector('.mback') && !document.activeElement.matches('input,textarea,select')) App.render(); }).catch(() => {});
+      return true;
+    }
     if (!S.data) {
       $('#app').innerHTML = App.loader();
       try { await App.load(); } catch (e) { toast(e.message, true); if (!LS.get('token', '')) return false; $('#app').innerHTML = `<div class="boot">${esc(e.message)} <a href="#/login">${t('login')}</a></div>`; return false; }
