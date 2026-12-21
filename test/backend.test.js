@@ -121,3 +121,73 @@ call({ action: 'changePassword', token: T, old: 'ganti-password-ini', password: 
 call({ action: 'login', username: 'guru', password: 'rahasia123' });
 
 console.log('backend: all checks passed');
+
+// ---------- v2: email accounts, owner/admin, teacher approval, class codes, reset ----------
+{
+  const OWNER = 'afta.jadid18@gmail.com';
+  // schema migrates by itself when the version property is old
+  rt.props.SCHEMA_VERSION = '1';
+  const own = call({ action: 'register', name: 'Muhammad Afta Jadid', email: ' Afta.Jadid18@Gmail.com ', password: 'owner123' });
+  assert.strictEqual(own.user.role, 'teacher'); assert.strictEqual(own.user.admin, true); assert.strictEqual(own.user.owner, true);
+  assert.ok(rt.sheets.Users.data[0].includes('email'), 'Users sheet migrated with email column');
+  fail({ action: 'register', name: 'X', email: OWNER, password: 'abcdef' });
+  fail({ action: 'register', name: 'X', email: 'bad-email', password: 'abcdef' });
+  fail({ action: 'register', name: 'X', email: 'x@y.com', password: '123' });
+  const O = call({ action: 'login', username: OWNER.toUpperCase(), password: 'owner123' }).token;
+
+  // student self-registers, joins with a class code
+  const st = call({ action: 'register', name: 'Rafa Student', email: 'rafa@mail.com', password: 'siswa123', role: 'student', class: '10 A' });
+  assert.strictEqual(st.user.role, 'student');
+  const cOwn = call({ action: 'saveCourse', token: O, course: { subject: 'Informatika', classes: '7 A', grade: '7' } });
+  assert.ok(/^[A-Z2-9]{6}$/.test(cOwn.code), 'new course gets a class code');
+  fail({ action: 'joinCourse', token: st.token, code: 'ZZZZZZ' });
+  assert.strictEqual(call({ action: 'joinCourse', token: st.token, code: cOwn.code.toLowerCase() }).courseId, cOwn.id);
+  call({ action: 'joinCourse', token: st.token, code: cOwn.code });
+  assert.strictEqual(call({ action: 'data', token: O }).enrollments.filter((e) => e.course_id === cOwn.id).length, 1, 'joining twice does not duplicate');
+  fail({ action: 'adminUsers', token: st.token });
+
+  // teacher registration needs approval
+  const pend = call({ action: 'register', name: 'Bu Sari', email: 'sari@school.id', password: 'guru1234', role: 'teacher' });
+  assert.strictEqual(pend.pending, true);
+  assert.ok(rt.mails.some((m) => m.to === OWNER && /Bu Sari/.test(m.body)), 'owner notified by email');
+  assert.ok(/menunggu persetujuan/.test(fail({ action: 'login', username: 'sari@school.id', password: 'guru1234' })));
+  const users = call({ action: 'adminUsers', token: O });
+  const sari = users.find((u) => u.email === 'sari@school.id');
+  assert.strictEqual(sari.status, 'pending');
+  assert.ok(!('pass_hash' in sari));
+  call({ action: 'adminUpdateUser', token: O, id: sari.id, approve: true });
+  const S2 = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' });
+  assert.strictEqual(S2.user.role, 'teacher'); assert.strictEqual(S2.user.admin, false);
+  fail({ action: 'adminUsers', token: S2.token });
+  // owner cannot be demoted by another admin
+  call({ action: 'adminUpdateUser', token: O, id: sari.id, admin: true });
+  const S3 = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  const ownerId = users.find((u) => u.owner).id;
+  fail({ action: 'adminUpdateUser', token: S3, id: ownerId, admin: false });
+  // reject flow
+  const rj = call({ action: 'register', name: 'Fake', email: 'fake@x.com', password: 'abcdef', role: 'teacher' });
+  const fake = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'fake@x.com');
+  call({ action: 'adminUpdateUser', token: O, id: fake.id, reject: true });
+  assert.ok(/tidak disetujui/.test(fail({ action: 'login', username: 'fake@x.com', password: 'abcdef' })));
+  // deactivate student blocks login and existing token
+  const rafa = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'rafa@mail.com');
+  call({ action: 'adminUpdateUser', token: O, id: rafa.id, active: false });
+  fail({ action: 'data', token: st.token });
+  call({ action: 'adminUpdateUser', token: O, id: rafa.id, active: true });
+  // forgot + reset password by email code
+  call({ action: 'forgotPassword', email: 'rafa@mail.com' });
+  call({ action: 'forgotPassword', email: 'nobody@mail.com' }); // no error, no mail
+  const mail = rt.mails.filter((m) => m.to === 'rafa@mail.com').pop();
+  const code = mail.body.match(/(\d{6})/)[1];
+  fail({ action: 'resetPassword', email: 'rafa@mail.com', code: '000000', password: 'baru123' });
+  call({ action: 'resetPassword', email: 'rafa@mail.com', code, password: 'baru123' });
+  fail({ action: 'resetPassword', email: 'rafa@mail.com', code, password: 'lagi123' });
+  call({ action: 'login', username: 'rafa@mail.com', password: 'baru123' });
+  // admin reset gives a temporary password
+  const tmp = call({ action: 'adminResetPassword', token: O, id: rafa.id }).password;
+  call({ action: 'login', username: 'rafa@mail.com', password: tmp });
+  // regenerate code
+  const nc = call({ action: 'courseCode', token: O, courseId: cOwn.id });
+  assert.notStrictEqual(nc.code, cOwn.code);
+  console.log('backend v2: all checks passed');
+}

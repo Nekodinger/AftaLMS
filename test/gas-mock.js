@@ -64,6 +64,8 @@ function createRuntime(opts = {}) {
   const sheets = {};
   const props = {};
   const files = {};
+  const cache = {};
+  const mails = [];
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
     insertSheet: (n) => (sheets[n] = new Sheet(n)),
@@ -84,6 +86,8 @@ function createRuntime(opts = {}) {
       createFolder: () => folder, getFolderById: () => folder,
       Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
     },
+    CacheService: { getScriptCache: () => ({ put: (k, v) => { cache[k] = String(v); }, get: (k) => (k in cache ? cache[k] : null), remove: (k) => { delete cache[k]; } }) },
+    MailApp: { sendEmail: (to, subject, body) => { mails.push({ to, subject, body }); } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: {
       MimeType: { JSON: 'json' },
@@ -111,7 +115,7 @@ function createRuntime(opts = {}) {
     const res = run('doPost', { postData: { contents: JSON.stringify(body) } });
     return JSON.parse(res.getContent());
   }
-  return { ctx, run, post, sheets, props, files };
+  return { ctx, run, post, sheets, props, files, mails };
 }
 
 module.exports = { createRuntime };

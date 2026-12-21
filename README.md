@@ -12,8 +12,8 @@ Tidak ada biaya: semua berjalan di akun Google, Vercel, dan GitHub gratis.
 
 1. Buat Google Sheet baru, misalnya **AftaLMS Data**.
 2. Buka **Extensions → Apps Script**. Hapus isi `Code.gs`, lalu tempel seluruh isi `apps-script/Code.gs` dari repo ini.
-3. Di dalam fungsi `createTeacher()`, ganti `username` dan `password` dengan milik Bapak.
-4. Pilih fungsi `createTeacher` di toolbar, lalu klik **Run**. Izinkan akses ke Sheets dan Drive saat diminta. Fungsi ini juga membuat semua tab tabel dan folder **AftaLMS Files** di Drive.
+3. Pastikan `OWNER_EMAIL` di bagian atas berisi email owner.
+4. Pilih fungsi `setup` di toolbar, lalu klik **Run**. Izinkan akses ke Sheets, Drive, dan Gmail (untuk kode reset password dan notifikasi) saat diminta. Fungsi ini membuat semua tab tabel dan folder **AftaLMS Files** di Drive.
 5. Klik **Deploy → New deployment → Web app**:
    - *Execute as*: **Me**
    - *Who has access*: **Anyone**
@@ -35,9 +35,18 @@ window.AFTALMS_CONFIG = {
 
 Commit dan push. Vercel akan men-deploy ulang. Sebelum itu, URL juga bisa diisi sementara dari layar login (bagian **Server**). Cara ini hanya tersimpan di browser tersebut.
 
-## 3. Mulai dipakai
+## 3. Akun dan peran
 
-1. Masuk dengan akun guru dari langkah 1.
+- Login dan daftar memakai **email + password** (ada tombol lihat password dan **Lupa password?** yang mengirim kode ke email).
+- Email pemilik di `OWNER_EMAIL` (`Code.gs`) otomatis menjadi **owner, admin, dan guru** saat mendaftar.
+- Email lain yang mendaftar sebagai **Siswa** langsung aktif, lalu bergabung ke kelas dengan **kode kelas** dari guru.
+- Email yang mendaftar sebagai **Guru** berstatus *menunggu* sampai disetujui owner di menu **Admin** (owner juga mendapat email pemberitahuan).
+- Admin bisa mengubah peran, menjadikan admin, menonaktifkan akun, dan membuat password sementara.
+- Siswa tanpa email tetap bisa dibuatkan akun username + PIN oleh guru (Impor siswa).
+
+## 4. Mulai dipakai
+
+1. Daftar dengan email owner, lalu masuk.
 2. **Kelas → Kelas baru**: isi mata pelajaran, rombel, tingkat, KKM/KKTP, dan JP per minggu.
 3. **Siswa → Impor siswa**: tempel dari Excel dengan kolom *Nama, NIS, Kelas*. Username siswa = NIS. PIN 6 digit hanya ditampilkan sekali, jadi langsung **Cetak** kartunya. PIN yang lupa bisa di-reset dari halaman Siswa.
 4. Di kelas: atur **Bobot kategori** di Gradebook supaya **Prediksi rapor** dan Course 360 terisi.
@@ -55,6 +64,8 @@ Commit dan push. Vercel akan men-deploy ulang. Sebelum itu, URL juga bisa diisi 
 | Jurnal | Jurnal mengajar per pertemuan, penanda jurnal kosong |
 | Siswa | Roster, tambah/keluarkan, reset PIN, grup (dipakai di "Ditujukan ke") |
 | Course 360 | Status At risk/Watch/On track dari pita A (absen), C (nilai vs KKM), E (tugas tidak dikumpulkan); temuan; daftar tindak lanjut (siswa berisiko, kiriman belum dinilai, pesan belum dibalas >2 hari, jurnal kosong, pertemuan tanpa presensi, nilai belum terbit, bobot belum diatur); tabel siswa dengan detail per siswa; tabel penilaian; mengajar & topik terlemah; kelas paralel; aktivitas terbaru |
+| Admin | Persetujuan pendaftaran guru, daftar semua akun, ubah peran, admin, nonaktifkan, reset password |
+| Ctrl+K | Cari menu, kelas (per tab), penilaian, dan siswa dari halaman mana pun |
 | Portal siswa | Daftar tugas, kumpul link/file/teks, batalkan pengumpulan, komentar privat, nilai terbit, presensi |
 
 ## Data di Google Sheets

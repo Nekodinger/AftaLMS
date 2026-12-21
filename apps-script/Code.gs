@@ -11,8 +11,8 @@
  */
 
 var TABLES = {
-  Users: ['id', 'role', 'username', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'created_at'],
-  Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'created_at'],
+  Users: ['id', 'role', 'username', 'email', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'status', 'admin', 'created_at'],
+  Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'code', 'created_at'],
   Enrollments: ['id', 'course_id', 'student_id', 'created_at'],
   Groups: ['id', 'course_id', 'name', 'members'],
   Posts: ['id', 'course_id', 'author_id', 'text', 'links', 'created_at'],
@@ -27,6 +27,8 @@ var TABLES = {
 };
 var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1 };
 var TOKEN_DAYS = 14;
+var OWNER_EMAIL = 'afta.jadid18@gmail.com'; // owner: admin + teacher, approves new teachers
+var SCHEMA_VERSION = '2';
 var MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ setup */
@@ -47,10 +49,12 @@ function setup() {
     var folder = DriveApp.createFolder('AftaLMS Files');
     props.setProperty('FOLDER_ID', folder.getId());
   }
+  props.setProperty('SCHEMA_VERSION', SCHEMA_VERSION);
   return 'OK';
 }
 
-/** Run once from the editor to create (or reset) the teacher account. */
+/** Optional: create (or reset) a username/password teacher account from the editor.
+ *  Normally the owner registers on the website with OWNER_EMAIL instead. */
 function createTeacher() {
   setup();
   var username = 'guru';
@@ -253,34 +257,174 @@ function verify(token) {
   var p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
   if (p.exp < Date.now()) throw new Error('AUTH');
   var u = find('Users', p.uid);
-  if (!u || u.active === false) throw new Error('AUTH');
+  if (!u || u.active === false || u.status === 'pending' || u.status === 'rejected') throw new Error('AUTH');
   return u;
 }
 
+function normEmail(e) { return String(e || '').trim().toLowerCase(); }
+function isOwner(u) { return normEmail(u.email) === normEmail(OWNER_EMAIL); }
+function isAdmin(u) { return u.admin === true || isOwner(u); }
+
+function publicUser(u) {
+  var o = clean(u);
+  o.admin = isAdmin(u);
+  o.owner = isOwner(u);
+  return o;
+}
+
 function login(b) {
-  var uname = String(b.username || '').trim().toLowerCase();
-  var u = rows('Users').filter(function (x) { return String(x.username).toLowerCase() === uname; })[0];
-  if (!u || u.active === false || hashPw(String(b.password || ''), u.salt) !== u.pass_hash) throw new Error('Username atau password salah.');
-  return { token: sign({ uid: u.id, exp: Date.now() + TOKEN_DAYS * 864e5 }), user: clean(u) };
+  var id = String(b.username || b.email || '').trim().toLowerCase();
+  var u = rows('Users').filter(function (x) { return String(x.username).toLowerCase() === id || (x.email && normEmail(x.email) === id); })[0];
+  if (!u || hashPw(String(b.password || ''), u.salt) !== u.pass_hash) throw new Error('Email/username atau password salah.');
+  if (u.status === 'pending') throw new Error('Akun guru Anda menunggu persetujuan admin.');
+  if (u.status === 'rejected') throw new Error('Pendaftaran guru Anda tidak disetujui. Hubungi admin.');
+  if (u.active === false) throw new Error('Akun ini dinonaktifkan. Hubungi guru atau admin.');
+  return { token: sign({ uid: u.id, exp: Date.now() + TOKEN_DAYS * 864e5 }), user: publicUser(u) };
+}
+
+function register(b) {
+  var email = normEmail(b.email);
+  var name = String(b.name || '').trim();
+  var pw = String(b.password || '');
+  if (!name) throw new Error('Nama wajib diisi.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Format email tidak valid.');
+  if (pw.length < 6) throw new Error('Password minimal 6 karakter.');
+  var users = rows('Users');
+  if (users.some(function (u) { return normEmail(u.email) === email || String(u.username).toLowerCase() === email; })) throw new Error('Email ini sudah terdaftar. Silakan masuk.');
+  var salt = Utilities.getUuid();
+  var owner = email === normEmail(OWNER_EMAIL);
+  var wantsTeacher = owner || b.role === 'teacher';
+  var u = insert('Users', {
+    role: wantsTeacher ? 'teacher' : 'student', username: email, email: email, name: name, nis: '', 'class': String(b['class'] || '').trim(),
+    pass_hash: hashPw(pw, salt), salt: salt, active: true, status: (wantsTeacher && !owner) ? 'pending' : 'active', admin: owner
+  });
+  if (u.status === 'pending') {
+    try { MailApp.sendEmail(OWNER_EMAIL, 'AftaLMS: pendaftaran guru baru', name + ' (' + email + ') mendaftar sebagai guru dan menunggu persetujuan Anda di menu Admin.'); } catch (e) { /* mail quota or scope */ }
+    return { pending: true };
+  }
+  return login({ username: email, password: pw });
+}
+
+function forgotPassword(b) {
+  var email = normEmail(b.email);
+  var u = rows('Users').filter(function (x) { return normEmail(x.email) === email; })[0];
+  if (u) {
+    var code = String(Math.floor(100000 + Math.random() * 900000));
+    CacheService.getScriptCache().put('reset_' + email, hashPw(code, u.salt), 900);
+    MailApp.sendEmail(email, 'AftaLMS: kode reset password', 'Kode reset password Anda: ' + code + '\nBerlaku 15 menit. Abaikan email ini jika Anda tidak memintanya.');
+  }
+  return { sent: true }; // same answer whether or not the email exists
+}
+
+function resetPassword(b) {
+  var email = normEmail(b.email);
+  var u = rows('Users').filter(function (x) { return normEmail(x.email) === email; })[0];
+  var cache = CacheService.getScriptCache();
+  var saved = cache.get('reset_' + email);
+  if (!u || !saved || saved !== hashPw(String(b.code || '').trim(), u.salt)) throw new Error('Kode salah atau sudah kedaluwarsa.');
+  if (String(b.password || '').length < 6) throw new Error('Password minimal 6 karakter.');
+  var salt = Utilities.getUuid();
+  update('Users', u.id, { pass_hash: hashPw(String(b.password), salt), salt: salt });
+  cache.remove('reset_' + email);
+  return login({ username: email, password: b.password });
+}
+
+/* ------------------------------------------------------------------ admin */
+
+function adminUsers(me) {
+  return rows('Users').map(publicUser);
+}
+
+function adminUpdateUser(me, b) {
+  var u = find('Users', b.id);
+  if (!u) throw new Error('User not found');
+  if (isOwner(u) && b.id !== me.id) throw new Error('Akun pemilik tidak bisa diubah.');
+  var patch = {};
+  if (b.approve) { patch.status = 'active'; patch.role = 'teacher'; patch.active = true; }
+  if (b.reject) { patch.status = 'rejected'; }
+  if (b.role === 'teacher' || b.role === 'student') { patch.role = b.role; patch.status = 'active'; }
+  if ('admin' in b && !isOwner(u)) patch.admin = !!b.admin;
+  if ('active' in b && !isOwner(u)) patch.active = !!b.active;
+  var n = update('Users', u.id, patch);
+  if (b.approve && n.email) { try { MailApp.sendEmail(n.email, 'AftaLMS: akun guru disetujui', 'Halo ' + n.name + ', akun guru Anda sudah disetujui. Silakan masuk ke AftaLMS.'); } catch (e) { /* ignore */ } }
+  return publicUser(n);
+}
+
+function adminResetPassword(me, b) {
+  var u = find('Users', b.id);
+  if (!u) throw new Error('User not found');
+  if (isOwner(u) && b.id !== me.id) throw new Error('Akun pemilik tidak bisa diubah.');
+  var p = 'A' + Math.random().toString(36).slice(2, 8);
+  var salt = Utilities.getUuid();
+  update('Users', u.id, { pass_hash: hashPw(p, salt), salt: salt });
+  return { password: p, user: publicUser(u) };
+}
+
+/* ---------------------------------------------------------- class codes */
+
+function newCode() {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = '';
+  for (var i = 0; i < 6; i++) c += chars.charAt(Math.floor(Math.random() * chars.length));
+  return c;
+}
+
+function uniqueCode() {
+  var used = {};
+  rows('Courses').forEach(function (c) { if (c.code) used[c.code] = 1; });
+  var c = newCode();
+  while (used[c]) c = newCode();
+  return c;
+}
+
+function courseCode(me, b) {
+  ownCourse(me, b.courseId);
+  return clean(update('Courses', b.courseId, { code: uniqueCode() }));
+}
+
+function joinCourse(me, b) {
+  var code = String(b.code || '').trim().toUpperCase();
+  var c = rows('Courses').filter(function (x) { return x.code === code && !x.archived; })[0];
+  if (!c) throw new Error('Kode kelas tidak ditemukan.');
+  var have = rows('Enrollments').some(function (e) { return e.course_id === c.id && e.student_id === me.id; });
+  if (!have) { insert('Enrollments', { course_id: c.id, student_id: me.id }); log(c.id, me.name + ' joined with the class code'); }
+  return { courseId: c.id };
 }
 
 /* ----------------------------------------------------------------- router */
 
+function migrate() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SCHEMA_VERSION') !== SCHEMA_VERSION) {
+    var lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try { if (props.getProperty('SCHEMA_VERSION') !== SCHEMA_VERSION) { setup(); CACHE = {}; } } finally { lock.releaseLock(); }
+  }
+}
+
 function route(b) {
   if (b.action === 'ping') return { pong: true };
+  migrate();
   if (b.action === 'login') return login(b);
+  if (b.action === 'register' || b.action === 'forgotPassword' || b.action === 'resetPassword') {
+    var l = LockService.getScriptLock(); l.waitLock(20000);
+    try { return b.action === 'register' ? register(b) : b.action === 'forgotPassword' ? forgotPassword(b) : resetPassword(b); } finally { l.releaseLock(); }
+  }
   var me = verify(b.token);
   var lock = null;
   var reads = { me: 1, data: 1, thread: 1 };
   if (!reads[b.action]) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
   try {
-    if (b.action === 'me') return clean(me);
+    if (b.action === 'me') return publicUser(me);
     if (b.action === 'data') return me.role === 'teacher' ? teacherData(me) : studentData(me);
     if (b.action === 'thread') return thread(me, b);
     if (b.action === 'comment') return addComment(me, b);
     if (b.action === 'upload') return upload(me, b);
     if (b.action === 'changePassword') return changePassword(me, b);
+    if (b.action === 'adminUsers' || b.action === 'adminUpdateUser' || b.action === 'adminResetPassword') {
+      if (!isAdmin(me)) throw new Error('Not allowed');
+      return { adminUsers: adminUsers, adminUpdateUser: adminUpdateUser, adminResetPassword: adminResetPassword }[b.action](me, b);
+    }
     if (me.role === 'student') {
+      if (b.action === 'joinCourse') return joinCourse(me, b);
       if (b.action === 'submit') return submit(me, b);
       if (b.action === 'unsubmit') return unsubmit(me, b);
       throw new Error('Not allowed');
@@ -290,7 +434,7 @@ function route(b) {
       resetPin: resetPin, enroll: enroll, unenroll: unenroll, saveGroup: saveGroup, deleteGroup: deleteGroup,
       savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
       saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
-      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting
+      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting, courseCode: courseCode
     };
     if (!T[b.action]) throw new Error('Unknown action: ' + b.action);
     return T[b.action](me, b);
@@ -320,9 +464,9 @@ function teacherData(me) {
   meetings.forEach(function (m) { mids[m.id] = 1; });
   var comments = rows('Comments').filter(function (c) { return aids[c.assessment_id]; });
   return {
-    me: clean(me),
+    me: publicUser(me),
     courses: courses.map(clean),
-    students: rows('Users').filter(function (u) { return u.role === 'student'; }).map(clean),
+    students: rows('Users').filter(function (u) { return u.role === 'student' && u.status !== 'rejected'; }).map(clean),
     enrollments: rows('Enrollments').filter(inC).map(clean),
     groups: rows('Groups').filter(inC).map(clean),
     posts: rows('Posts').filter(inC).map(clean),
@@ -369,7 +513,7 @@ function studentData(me) {
   var mids = {};
   meetings.forEach(function (m) { mids[m.id] = 1; });
   return {
-    me: clean(me),
+    me: publicUser(me),
     courses: courses.map(function (c) { var o = clean(c); o.teacher_name = teachers[c.teacher_id] || ''; delete o.weights; return o; }),
     posts: rows('Posts').filter(function (p) { return cids[p.course_id]; }).map(clean),
     topics: rows('Topics').filter(function (t) { return cids[t.course_id] && t.published !== false; }).map(clean),
@@ -391,7 +535,7 @@ function saveCourse(me, b) {
   };
   if (!data.subject || !data.classes) throw new Error('Subject and class are required.');
   if (c.id) { ownCourse(me, c.id); return clean(update('Courses', c.id, data)); }
-  data.teacher_id = me.id; data.archived = false; data.weights = {};
+  data.teacher_id = me.id; data.archived = false; data.weights = {}; data.code = uniqueCode();
   return clean(insert('Courses', data));
 }
 

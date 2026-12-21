@@ -6,25 +6,44 @@
   const app = () => $('#app');
 
   /* ---------------- layout ---------------- */
+  const { icon, initials, greet, subjIcon } = App;
+  function pendingCount() { return S.adminUsers ? S.adminUsers.filter((u) => u.status === 'pending').length : 0; }
+
   function shell(inner, active) {
     const u = S.user || {};
     const teacher = u.role === 'teacher';
+    const menu = [['#/', 'home', t('dashboard'), 'home']];
+    if (teacher) menu.push(['#/students', 'users', t('students'), 'students']);
+    if (u.admin) menu.push(['#/admin', 'shield', t('admin'), 'admin', pendingCount()]);
+    menu.push(['#/settings', 'settings', t('settings'), 'settings']);
+    const courses = (D().courses || []).filter((c) => !c.archived);
     app().innerHTML = `
       <header class="top">
-        <a class="brand" href="#/">${esc(App.CFG.APP_NAME || 'AftaLMS')}</a>
-        <nav class="row">
-          <a href="#/" class="${active === 'home' ? 'on' : ''}">${t(teacher ? 'courses' : 'home')}</a>
-          ${teacher ? `<a href="#/students" class="${active === 'students' ? 'on' : ''}">${t('students')}</a>` : ''}
-          <a href="#/settings" class="${active === 'settings' ? 'on' : ''}">${t('settings')}</a>
-        </nav>
+        <a class="brand" href="#/"><span class="logo">A</span><span class="bn">${esc(App.CFG.SCHOOL || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
+        <div class="search" id="srch" role="button" tabindex="0">${icon('search')}<span>${t('searchMenu')}</span><span class="kbd">Ctrl K</span></div>
         <span class="sp"></span>
-        <span class="small uname">${esc(u.name || '')}</span>
-        <button class="link" id="refresh" title="${t('refresh')}">⟳</button>
-        <button class="link" id="logout">${t('logout')}</button>
+        <span class="tchip">${esc(App.CFG.APP_NAME || 'AftaLMS')}</span>
+        <button class="link" id="refresh" title="${t('refresh')}" style="color:#fff">${icon('refresh')}</button>
+        <div class="avatar" id="av" title="${esc(u.name || '')}">${esc(initials(u.name))}</div>
       </header>
+      <nav class="menubar">
+        ${menu.map(([h, ic, l, k, n]) => `<a href="${h}" class="${active === k ? 'on' : ''}">${icon(ic)}${l}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
+        ${courses.slice(0, 8).map((c) => `<a href="#/c/${c.id}/stream" class="${active === c.id ? 'on' : ''}">${icon('book')}${esc(c.subject)} · ${esc(c.classes)}</a>`).join('')}
+      </nav>
       <main class="wrap" id="main">${inner}</main>`;
-    $('#logout').onclick = () => { App.LS.del('token'); S.data = null; location.hash = '#/login'; };
     $('#refresh').onclick = async () => { await App.load(); App.render(); toast(t('saved')); };
+    $('#srch').onclick = () => App.palette();
+    $('#av').onclick = (e) => {
+      e.stopPropagation();
+      const old = $('.umenu'); if (old) return old.remove();
+      const m = document.createElement('div');
+      m.className = 'umenu';
+      m.innerHTML = `<div class="h"><b>${esc(u.name || '')}</b><div class="small muted">${esc(u.email || u.username || '')}</div><div style="margin-top:6px"><span class="chip">${u.role === 'teacher' ? t('teacher') : t('student')}</span>${u.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>
+        <a href="#/settings">${icon('settings')}${t('settings')}</a><button id="lo">${icon('logout')}${t('logout')}</button>`;
+      document.body.appendChild(m);
+      $('#lo', m).onclick = () => { m.remove(); App.LS.del('token'); S.data = null; S.adminUsers = null; location.hash = '#/login'; };
+      setTimeout(() => document.addEventListener('click', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+    };
     return $('#main');
   }
 
@@ -33,22 +52,31 @@
   function courseShell(c, tab, inner) {
     const teacher = S.user.role === 'teacher';
     const tabs = teacher
-      ? [['stream', 'stream'], ['syllabus', 'syllabus'], ['assessments', 'assessments'], ['gradebook', 'gradebook'], ['attendance', 'attendance'], ['journals', 'journals'], ['students', 'students'], ['360', 'c360']]
-      : [['stream', 'stream'], ['syllabus', 'syllabus'], ['assessments', 'assessments'], ['grades', 'grades'], ['attendance', 'attendance']];
+      ? [['stream', 'stream', 'stream'], ['syllabus', 'syllabus', 'syllabus'], ['assessments', 'assessments', 'file'], ['gradebook', 'gradebook', 'star'], ['attendance', 'attendance', 'calendar'], ['journals', 'journals', 'journal'], ['students', 'students', 'user'], ['360', 'c360', 'target']]
+      : [['stream', 'stream', 'stream'], ['syllabus', 'syllabus', 'syllabus'], ['assessments', 'assessments', 'file'], ['grades', 'grades', 'chart'], ['attendance', 'attendance', 'calendar']];
+    const teacherName = teacher ? S.user.name : (c.teacher_name || '');
     return shell(`
-      <div class="chead">
-        <div class="row between">
-          <div><div class="t">${courseTitle(c)}</div>
-          <div class="muted small">${esc(c.term || '')}${c.teacher_name ? ' · ' + esc(c.teacher_name) : ''}${teacher ? ' · KKM ' + esc(c.kkm) : ''}</div></div>
-          ${teacher ? `<select id="jump" class="noprint" style="width:auto">${D().courses.filter((x) => !x.archived).map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.subject)} · ${esc(x.classes)}</option>`).join('')}</select>` : ''}
-        </div>
-        <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/c/${c.id}/${k}" class="${tab === k ? 'on' : ''}">${t(l)}</a>`).join('')}</nav>
-      </div>
-      <div id="cbody">${inner || ''}</div>`, 'home');
+      <div class="cbanner"><div class="ccardh"><div class="ico">${subjIcon(c.subject)}</div><div><div class="t">${esc(c.subject)}</div>
+        <div class="m">${icon('book')} ${App.lang() === 'id' ? 'Kelas' : 'Class'} ${esc(c.classes)}</div><div class="m">${icon('user')} ${esc(teacherName)}</div></div></div></div>
+      <div class="chead"><nav class="tabs">${tabs.map(([k, l, ic]) => `<a href="#/c/${c.id}/${k}" class="${tab === k ? 'on' : ''}">${icon(ic)}${t(l)}</a>`).join('')}</nav>
+        <div class="tools noprint">${teacher && c.code ? `<span class="codebox" id="ccode" title="${t('classCode')}">${icon('key')}${esc(c.code)}</span>` : ''}${teacher && !c.code ? `<button class="sm" id="mkcode">${icon('key')}${t('classCode')}</button>` : ''}
+        ${teacher ? `<select id="jump">${D().courses.filter((x) => !x.archived).map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.subject)} · ${esc(x.classes)}</option>`).join('')}</select>` : ''}</div></div>
+      <div id="cbody">${inner || ''}</div>`, c.id);
   }
   function bindJump(tab) {
     const j = $('#jump');
     if (j) j.onchange = () => { location.hash = `#/c/${j.value}/${tab}`; };
+    const cc = $('#ccode');
+    if (cc) cc.onclick = () => {
+      const c = D().byId[(location.hash.match(/#\/c\/([^/]+)/) || [])[1]];
+      const m = modal(`<h2>${t('classCode')}</h2><p class="muted">${App.lang() === 'id' ? 'Siswa yang mendaftar sendiri dengan email bisa bergabung ke kelas ini dengan kode berikut:' : 'Students who register with their email can join this class with this code:'}</p>
+        <div style="font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;color:var(--pri-d);margin:16px 0">${esc(c.code)}</div>
+        <div class="foot"><button id="nc">${icon('refresh')}${App.lang() === 'id' ? 'Buat kode baru' : 'New code'}</button><button id="cp">${icon('copy')}Copy</button><button class="pri" data-close>${t('close')}</button></div>`);
+      $('#cp', m.el).onclick = () => { navigator.clipboard.writeText(c.code); toast('Copied'); };
+      $('#nc', m.el).onclick = (e) => busy(e.target, async () => { const r = await api('courseCode', { courseId: c.id }); upsert('courses', r); m.close(); App.render(); });
+    };
+    const mk = $('#mkcode');
+    if (mk) mk.onclick = (e) => busy(e.target, async () => { const id = (location.hash.match(/#\/c\/([^/]+)/) || [])[1]; const r = await api('courseCode', { courseId: id }); upsert('courses', r); App.render(); });
   }
 
   function getCourse(id) {
@@ -116,19 +144,33 @@
   function home() {
     const list = D().courses.slice().sort((a, b) => (a.grade + a.subject + a.classes).localeCompare(b.grade + b.subject + b.classes));
     const active = list.filter((c) => !c.archived), arch = list.filter((c) => c.archived);
+    let toMarkAll = 0, riskAll = 0, noJournal = 0;
     const card = (c) => {
       const studs = C.courseStudents(c.id);
       const st = studs.map((s) => C.studentStatus(c, s.id).status);
       const risk = st.filter((x) => x === 'risk').length, watch = st.filter((x) => x === 'watch').length;
       const toMark = C.courseAssessments(c.id).reduce((m, a) => m + C.assignedStudents(a).filter((s) => C.subOf(a.id, s.id) && !C.scoreOf(a.id, s.id)).length, 0);
-      return `<a class="card ccard" href="#/c/${c.id}/stream"><div class="s">${esc(c.subject)}</div><div class="muted">${esc(c.classes)} · ${esc(c.term || '')}</div>
-        <div class="row small" style="margin-top:10px">${studs.length} ${t('students').toLowerCase()} · ${C.courseAssessments(c.id).length} ${t('assessments').toLowerCase()}</div>
-        <div class="row small" style="margin-top:6px">${risk ? `<span class="chip bad">${risk} at risk</span>` : ''}${watch ? `<span class="chip warn">${watch} watch</span>` : ''}${toMark ? `<span class="chip">${toMark} ${App.lang() === 'id' ? 'perlu dinilai' : 'to mark'}</span>` : ''}</div></a>`;
+      if (!c.archived) { toMarkAll += toMark; riskAll += risk; noJournal += (D().meetings || []).filter((m) => m.course_id === c.id && !String(m.journal || '').trim()).length; }
+      return `<a class="card ccard" href="#/c/${c.id}/stream"><div class="top2"><div class="ico">${subjIcon(c.subject)}</div><div><div class="s">${esc(c.subject)}</div><div class="muted small">${esc(c.classes)}${c.term ? ' · ' + esc(c.term) : ''}</div></div></div>
+        <div class="row small" style="margin-top:12px;color:var(--muted)">${studs.length} ${t('students').toLowerCase()} · ${C.courseAssessments(c.id).length} ${t('assessments').toLowerCase()}${c.code ? ` · ${icon('key')} ${esc(c.code)}` : ''}</div>
+        <div class="row small" style="margin-top:8px">${risk ? `<span class="chip bad">${risk} at risk</span>` : ''}${watch ? `<span class="chip warn">${watch} watch</span>` : ''}${toMark ? `<span class="chip">${toMark} ${App.lang() === 'id' ? 'perlu dinilai' : 'to mark'}</span>` : ''}${!risk && !watch && !toMark ? '<span class="chip ok">OK</span>' : ''}</div></a>`;
     };
-    shell(`<div class="row between"><h1>${t('courses')}</h1><button class="pri" id="new">+ ${t('newCourse')}</button></div>
-      ${active.length ? `<div class="grid">${active.map(card).join('')}</div>` : `<div class="card empty">${App.lang() === 'id' ? 'Belum ada kelas. Buat kelas pertama, lalu tambahkan siswa.' : 'No courses yet. Create one, then add students.'}</div>`}
-      ${arch.length ? `<h3 style="margin-top:24px" class="muted">${t('archived')}</h3><div class="grid">${arch.map(card).join('')}</div>` : ''}`, 'home');
+    const cards = active.map(card).join('');
+    const archCards = arch.map(card).join('');
+    const pend = pendingCount();
+    const d = new Date().toLocaleDateString(App.lang() === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    shell(`<div class="hero"><div class="d">${d}</div><h1>${greet()}, ${esc(S.user.name)}</h1>
+        <div class="row"><span class="chip">${t('teacher')}</span>${S.user.admin ? `<span class="chip ok">${t('admin')}</span>` : ''}<span class="muted">${active.length} ${t('courses').toLowerCase()} · ${toMarkAll} ${App.lang() === 'id' ? 'kiriman perlu dinilai' : 'submissions to mark'} · ${noJournal} ${App.lang() === 'id' ? 'jurnal kosong' : 'empty journals'}</span></div></div>
+      <div class="cols dash"><div><div class="card"><div class="ch"><span class="ic">${icon('book')}</span><h3>${t('myCourses')}</h3><span class="grow"></span><button class="pri sm" id="new">${icon('plus')}${t('newCourse')}</button></div>
+        ${active.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${App.lang() === 'id' ? 'Belum ada kelas. Buat kelas pertama, lalu tambahkan siswa atau bagikan kode kelas.' : 'No courses yet. Create one, then add students or share the class code.'}</div>`}
+        ${arch.length ? `<h3 style="margin-top:22px" class="muted">${t('archived')}</h3><div class="grid">${archCards}</div>` : ''}</div></div>
+      <div class="stack"><div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
+        <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="#/students"><span class="ic">${icon('users')}</span>${t('importStudents')}</a>
+        ${S.user.admin ? `<a href="#/admin"><span class="ic">${icon('shield')}</span>${t('admin')}${pend ? ` <span class="chip bad">${pend}</span>` : ''}</a>` : ''}<a href="#/settings"><span class="ic">${icon('settings')}</span>${t('settings')}</a></div></div>
+        <div class="card"><div class="ch"><span class="ic">${icon('flag')}</span><h3>${App.lang() === 'id' ? 'Perlu ditindaklanjuti' : 'To follow up'}</h3></div>
+        ${[pend ? `<a href="#/admin">${pend} ${App.lang() === 'id' ? 'pendaftaran guru menunggu persetujuan' : 'teacher sign-ups waiting for approval'}</a>` : '', toMarkAll ? `${toMarkAll} ${App.lang() === 'id' ? 'kiriman belum dinilai' : 'submissions not marked yet'}` : '', riskAll ? `${riskAll} ${App.lang() === 'id' ? 'siswa At risk (lihat Course 360)' : 'students at risk (see Course 360)'}` : '', noJournal ? `${noJournal} ${App.lang() === 'id' ? 'jurnal mengajar kosong' : 'empty teaching journals'}` : ''].filter(Boolean).map((x) => `<div style="margin-bottom:8px">• ${x}</div>`).join('') || `<p class="muted">${App.lang() === 'id' ? 'Semua beres.' : 'All clear.'}</p>`}</div></div></div>`, 'home');
     $('#new').onclick = () => courseForm();
+    $('#qa1').onclick = () => courseForm();
   }
 
   /* ---------------- students admin ---------------- */
@@ -186,8 +228,8 @@
     const courseOf = (sid) => D().enrollments.filter((e) => e.student_id === sid).map((e) => D().byId[e.course_id]).filter(Boolean).map((c) => esc(c.classes)).filter((v, i, a) => a.indexOf(v) === i).join(', ');
     shell(`<div class="row between"><h1>${t('students')} <span class="muted">(${list.length})</span></h1>
       <div class="row"><input id="q" placeholder="${t('search')}" style="width:200px"><button id="imp">${t('importStudents')}</button><button class="pri" id="add">+ ${t('addStudent')}</button></div></div>
-      <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')}</th><th>${t('courses')}</th><th></th></tr></thead>
-      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td>${esc(s.name)} ${s.active === false ? '<span class="chip grey">off</span>' : ''}</td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td>${esc(s.username)}</td><td class="small">${courseOf(s.id)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
+      <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')} / ${t('email')}</th><th>${t('courses')}</th><th></th></tr></thead>
+      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username + ' ' + (s.email || '')).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td>${esc(s.name)} ${s.active === false ? '<span class="chip grey">off</span>' : ''}</td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td class="small">${esc(s.email || s.username)}</td><td class="small">${courseOf(s.id)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
       <div class="row" style="margin-top:10px"><button id="reset">${t('resetPin')}</button><span class="muted small">${App.lang() === 'id' ? 'Centang siswa, lalu reset PIN untuk mencetak ulang akun.' : 'Tick students, then reset PIN to print their accounts again.'}</span></div>`, 'students');
     $('#add').onclick = () => studentForm();
     $('#imp').onclick = () => importForm();
@@ -205,9 +247,10 @@
   function settings() {
     shell(`<h1>${t('settings')}</h1><div class="grid">
       <div class="card"><h3>${t('language')}</h3><div class="row"><button data-l="id" class="${App.lang() === 'id' ? 'pri' : ''}">Bahasa Indonesia</button><button data-l="en" class="${App.lang() === 'en' ? 'pri' : ''}">English</button></div></div>
-      <div class="card"><h3>${t('changePassword')}</h3><div class="field"><label>${t('oldPassword')}</label><input type="password" id="op"></div>
-        <div class="field"><label>${t('newPassword')}</label><input type="password" id="np"></div><button class="pri" id="cpw">${t('save')}</button></div>
-      <div class="card"><h3>Server</h3><p class="small muted" style="word-break:break-all">${esc(App.apiUrl())}</p><p class="small muted">${esc(S.user.username)} · ${esc(S.user.role)}</p></div></div>`, 'settings');
+      <div class="card"><h3>${t('changePassword')}</h3><div class="field"><label>${t('oldPassword')}</label>${App.pwField('op', '', 'current-password')}</div>
+        <div class="field"><label>${t('newPassword')}</label>${App.pwField('np', '', 'new-password')}</div><button class="pri" id="cpw">${t('save')}</button></div>
+      <div class="card"><h3>${App.lang() === 'id' ? 'Akun' : 'Account'}</h3><p>${esc(S.user.name)}</p><p class="small muted">${esc(S.user.email || S.user.username)}</p><span class="chip">${S.user.role === 'teacher' ? t('teacher') : t('student')}</span>${S.user.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>`, 'settings');
+    App.bindEyes(app());
     $$('[data-l]').forEach((b) => (b.onclick = () => { App.setLang(b.dataset.l); App.render(); }));
     $('#cpw').onclick = (e) => busy(e.target, async () => { await api('changePassword', { old: $('#op').value, password: $('#np').value }); $('#op').value = $('#np').value = ''; toast(t('saved')); });
   }
@@ -384,7 +427,7 @@
     const st = C.assessmentStats(a);
     const tab = App.LS.get('gtab', 'works');
     courseShell(c, 'assessments', `<div class="cols">
-      <div class="card" style="padding:0"><div style="padding:12px" class="row between"><b>${t('score')}</b><span class="row"><button class="sm" id="pa">${t('publishAll')}</button><button class="sm" id="ua">${t('unpublishAll')}</button></span></div>
+      <div class="card gpanel"><div class="gh"><b>${App.lang() === 'id' ? 'Kiriman & Nilai Siswa' : "Students' Submission and Scores"}</b><div class="row" style="margin-top:10px"><button class="sm" id="pa">${t('publishAll')}</button><button class="sm" id="ua">${t('unpublishAll')}</button></div></div>
         <div class="slist">${studs.map((s) => { const sc = C.scoreOf(a.id, s.id); return `<div class="srow"><span class="n" data-s="${s.id}">${esc(s.name)}<br>${subChip(a, s.id)}</span><input data-sid="${s.id}" value="${sc ? esc(sc.score) : ''}" class="${sc && sc.published ? 'pub' : ''}" inputmode="decimal"></div>`; }).join('') || `<div class="empty">${t('noData')}</div>`}</div></div>
       <div class="stack"><div class="card"><div class="row between"><div><h2 style="margin:0">${esc(a.title)}</h2><div class="small muted">${esc(typeLabel(a.type))} · max ${esc(a.max_score)} · ${fmtDate(a.published_at || a.created_at, true)}${a.deadline_at ? ' · ' + t('deadline') + ' ' + fmtDate(a.deadline_at, true) : ''}</div></div>
         <div class="row">${stateChip(a)}<button class="sm" id="ea">${t('edit')}</button></div></div>
@@ -392,7 +435,7 @@
         <div class="kpi"><div class="v">${st.marked}/${st.total}</div><div class="l">${t('marked')}</div></div><div class="kpi"><div class="v">${C.fmt(st.avg)}</div><div class="l">${t('average')}</div></div><div class="kpi"><div class="v">${st.unpub}</div><div class="l">${t('unpublished')}</div></div></div>
         <nav class="tabs"><a href="javascript:;" data-gt="works" class="${tab === 'works' ? 'on' : ''}">${t('worksTab')}</a><a href="javascript:;" data-gt="ins" class="${tab === 'ins' ? 'on' : ''}">${t('instructionsTab')}</a></nav></div>
         <div id="gview">${tab === 'ins' ? `<div class="card"><div class="pre">${linkify(a.instructions || '')}</div>${resList(a.resources)}</div>` :
-          `<div class="works">${studs.map((s) => { const sc = C.scoreOf(a.id, s.id); return `<div class="work" data-s="${s.id}"><b>${esc(s.name)}</b><div style="margin:6px 0">${subChip(a, s.id)}</div><div class="small">${sc ? `${esc(sc.score)}/${esc(a.max_score)} · ${sc.published ? `<span style="color:var(--ok)">${t('published')}</span>` : `<span style="color:var(--warn)">${t('unpublished')}</span>`}` : '<span class="muted">–</span>'}</div></div>`; }).join('')}</div>`}</div></div></div>`);
+          `<div class="works">${studs.map((s) => { const sc = C.scoreOf(a.id, s.id); return `<div class="work" data-s="${s.id}"><div class="av">${esc(initials(s.name))}</div><div class="nm">${esc(s.name)}<div style="margin-top:6px">${subChip(a, s.id)}</div></div><div class="ft" style="color:${sc ? (sc.published ? 'var(--ok)' : 'var(--warn)') : 'var(--muted)'}">${sc ? `${esc(sc.score)}/${esc(a.max_score)} · ${sc.published ? t('published').toUpperCase() : t('unpublished').toUpperCase()}` : '–'}</div></div>`; }).join('')}</div>`}</div></div></div>`);
     bindJump('assessments');
     $('#ea').onclick = () => assessmentForm(cid, a);
     $$('[data-gt]').forEach((x) => (x.onclick = () => { App.LS.set('gtab', x.dataset.gt); App.render(); }));
@@ -520,5 +563,5 @@
     };
   }
 
-  window.Teacher = { shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
+  window.Teacher = { pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
 })();

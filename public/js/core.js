@@ -12,6 +12,53 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
+
+  /* ---------- icons ---------- */
+  const IC = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c1.8.7 3 2.5 3.5 5.2"/>',
+    book: '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19V5"/>',
+    shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+    stream: '<path d="M3 11v2a1 1 0 001 1h3l5 4V6L7 10H4a1 1 0 00-1 1z"/><path d="M16 9a3 3 0 010 6"/>',
+    syllabus: '<path d="M2 6c3-2 7-2 10 0 3-2 7-2 10 0v13c-3-2-7-2-10 0-3-2-7-2-10 0z"/><path d="M12 6v13"/>',
+    file: '<path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6"/>',
+    star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="M9 15l2 2 4-4"/>',
+    journal: '<path d="M5 3h12a2 2 0 012 2v16H7a2 2 0 01-2-2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 005.4-1.6"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/>',
+    logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+    refresh: '<path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+    bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+    upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  };
+  const icon = (n, cls) => `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+  const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const greet = () => { const h = new Date().getHours(); return lang === 'id' ? (h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam') : (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'); };
+  const subjIcon = (s) => { s = String(s || '').toLowerCase(); return /informatika|tik|ict|komputer|coding|computer/.test(s) ? '💻' : /fisika|physics/.test(s) ? '🔭' : /matematika|math/.test(s) ? '📐' : /kimia|chem/.test(s) ? '⚗️' : /biologi|bio/.test(s) ? '🧬' : /robot|steam|stem/.test(s) ? '🤖' : /bahasa|english|indonesia/.test(s) ? '📖' : '💡'; };
+  function pwField(id, ph, auto) {
+    return `<div class="pw"><input id="${id}" type="password" placeholder="${ph || ''}" autocomplete="${auto || 'current-password'}"><button type="button" class="eye" data-eye="${id}" title="${lang === 'id' ? 'Lihat password' : 'Show password'}">${icon('eye')}</button></div>`;
+  }
+  function bindEyes(root) {
+    $$('[data-eye]', root).forEach((b) => (b.onclick = () => {
+      const inp = document.getElementById(b.dataset.eye);
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      b.innerHTML = icon(show ? 'eyeoff' : 'eye');
+      b.title = show ? (lang === 'id' ? 'Sembunyikan password' : 'Hide password') : (lang === 'id' ? 'Lihat password' : 'Show password');
+    }));
+  }
+
   /* ---------- i18n ---------- */
   const DICT = {
     id: {
@@ -35,6 +82,11 @@
       submit: 'Kumpulkan', unsubmit: 'Batalkan pengumpulan', yourWork: 'Pekerjaanmu', textAnswer: 'Jawaban teks (opsional)', todo: 'Tugas',
       done: 'Selesai', changePassword: 'Ganti password', oldPassword: 'Password lama', newPassword: 'Password baru', language: 'Bahasa',
       archive: 'Arsipkan', archived: 'Diarsipkan', confirmDelete: 'Yakin hapus? Tindakan ini tidak bisa dibatalkan.', refresh: 'Muat ulang',
+      email: 'Email', emailOrUser: 'Email atau username', register: 'Daftar', fullName: 'Nama lengkap', confirmPw: 'Ulangi password',
+      iam: 'Saya mendaftar sebagai', student: 'Siswa', teacher: 'Guru', forgot: 'Lupa password?', sendCode: 'Kirim kode', code: 'Kode dari email',
+      admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Gabung kelas', classCode: 'Kode kelas', join: 'Gabung', pending: 'Menunggu',
+      approve: 'Setujui', reject: 'Tolak', role: 'Peran', status: 'Status', searchMenu: 'Cari menu, kelas, siswa…', myCourses: 'Kelas saya',
+      quickActions: 'Aksi cepat', active: 'Aktif', inactive: 'Nonaktif', makeAdmin: 'Jadikan admin', removeAdmin: 'Cabut admin',
     },
     en: {
       login: 'Sign in', logout: 'Sign out', username: 'Username', password: 'Password / PIN', signin: 'Sign in', apiurl: 'Apps Script URL (/exec)',
@@ -57,6 +109,11 @@
       submit: 'Hand in', unsubmit: 'Undo hand-in', yourWork: 'Your work', textAnswer: 'Text answer (optional)', todo: 'To do',
       done: 'Done', changePassword: 'Change password', oldPassword: 'Old password', newPassword: 'New password', language: 'Language',
       archive: 'Archive', archived: 'Archived', confirmDelete: 'Delete this? It cannot be undone.', refresh: 'Reload',
+      email: 'Email', emailOrUser: 'Email or username', register: 'Register', fullName: 'Full name', confirmPw: 'Repeat password',
+      iam: 'I am registering as', student: 'Student', teacher: 'Teacher', forgot: 'Forgot password?', sendCode: 'Send code', code: 'Code from email',
+      admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Join a class', classCode: 'Class code', join: 'Join', pending: 'Pending',
+      approve: 'Approve', reject: 'Reject', role: 'Role', status: 'Status', searchMenu: 'Search menus, classes, students…', myCourses: 'My courses',
+      quickActions: 'Quick actions', active: 'Active', inactive: 'Inactive', makeAdmin: 'Make admin', removeAdmin: 'Remove admin',
     },
   };
   let lang = LS.get('lang', 'id');
@@ -80,7 +137,7 @@
   const ago = (iso) => { const h = (Date.now() - new Date(iso)) / 36e5; return h < 24 ? (lang === 'id' ? 'hari ini' : 'today') : Math.floor(h / 24) + (lang === 'id' ? ' hari lalu' : ' days ago'); };
 
   /* ---------- API ---------- */
-  const apiUrl = () => LS.get('api', '') || CFG.API || '';
+  const apiUrl = () => CFG.API || LS.get('api', '') || '';
   async function api(action, params) {
     const url = apiUrl();
     if (!url) throw new Error(lang === 'id' ? 'URL Apps Script belum diisi.' : 'Apps Script URL is not set.');
@@ -158,6 +215,8 @@
     S.user = S.data.me;
     LS.set('user', S.user);
     index();
+    S.adminUsers = null;
+    if (S.user.admin) { try { S.adminUsers = await api('adminUsers'); } catch (e) { S.adminUsers = null; } }
   }
   function upsert(list, obj, key) {
     key = key || 'id';
@@ -182,6 +241,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();
