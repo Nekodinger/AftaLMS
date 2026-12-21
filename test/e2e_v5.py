@@ -31,16 +31,18 @@ with sync_playwright() as pw:
     g.screenshot(path='shots/v5_header.png')
     g.click('.cdrop a[href="#/lesson-plans"]'); g.wait_for_selector('#np')
 
-    # lesson plan
+    # lesson plan: PDF upload with date, class, topic, subtopic
+    pdf = os.path.join(os.path.dirname(__file__), 'sample.pdf')
+    open(pdf, 'wb').write(b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n')
     g.click('#np'); g.wait_for_selector('#p-t')
-    g.fill('#p-t', 'Algoritma dan flowchart'); g.fill('#p-o', 'Siswa mampu menyusun flowchart sederhana.'); g.fill('#p-cv', 'I can draw a flowchart.\nI can trace an algorithm.')
-    g.fill('[data-k="teacher"][data-i="1"]', 'Guru memodelkan flowchart.'); g.fill('[data-k="student"][data-i="1"]', 'Siswa membuat flowchart berpasangan.')
-    g.click('#p-add'); check(g.locator('[data-k="phase"]').count() == 4, 'can add a lesson step')
+    g.click('#p-ok'); g.wait_for_selector('.toast.err'); check(True, 'PDF is required')
+    g.fill('#p-t', 'Algoritma dan flowchart'); g.fill('#p-s', 'Simbol flowchart'); g.set_input_files('#p-f', pdf)
+    g.wait_for_selector('#p-drop.on')
     g.screenshot(path='shots/v5_lessonplan_form.png')
     g.click('#p-ok'); close_modal(g)
-    check(g.locator('tr[data-p]:has-text("Algoritma dan flowchart")').count() == 1, 'lesson plan saved and listed')
-    g.click('tr[data-p]'); g.wait_for_selector('#p-dup'); g.click('#p-dup'); g.wait_for_selector('#p-t')
-    check('salinan' in g.input_value('#p-t'), 'duplicate pre-fills a copy'); g.click('.modal [data-close]'); close_modal(g)
+    check(g.locator('tr:has-text("Algoritma dan flowchart"):has-text("Simbol flowchart") a:has-text("Buka")').count() == 1, 'lesson plan PDF saved and listed with topic, subtopic and open link')
+    g.click('[data-p]'); g.wait_for_selector('#p-t'); g.fill('#p-s', 'Simbol dan alur'); g.click('#p-ok'); close_modal(g)
+    check(g.locator('td:has-text("Simbol dan alur")').count() == 1, 'edit keeps the PDF without re-upload')
 
     # term reports
     g.goto(BASE + '/#/reports'); g.wait_for_selector('#rs')

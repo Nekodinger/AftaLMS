@@ -12,18 +12,55 @@
   const TYPE = () => ({ holiday: [L('Libur', 'Holiday'), 'bad'], exam: [L('Ujian', 'Exam'), 'warn'], event: [L('Kegiatan', 'Event'), ''], term: [L('Semester', 'Term'), 'ok'] });
 
   /* ---------------- dashboard cards ---------------- */
+  const ST = () => ({ H: [L('Hadir', 'Present'), 'ok'], T: [L('Terlambat', 'Late'), 'warn'], S: [L('Sakit', 'Sick'), 'grey'], I: [L('Izin', 'Excused'), 'grey'], A: [L('Alpa', 'Absent'), 'bad'] });
+  const hm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const meetingOf = (sl, today) => (D().meetings || []).find((m) => m.course_id === sl.course_id && m.date === today && (!sl.period || String(m.period) === String(sl.period)));
+  function phase(sl, now) {
+    if (!sl.start) return 'next';
+    if (now < sl.start) return 'next';
+    if (sl.end && now >= sl.end) return 'done';
+    if (!sl.end) return now >= sl.start ? 'now' : 'next';
+    return 'now';
+  }
+  function attTeacher(sl, m, ph) {
+    const c = course(sl.course_id);
+    const total = Calc.courseStudents(c.id).length;
+    const rec = m ? (D().attendance || []).filter((a) => a.meeting_id === m.id) : [];
+    if (!rec.length) {
+      return `<div class="tla">${ph === 'next' ? `<span class="chip grey">${L('Belum dimulai', 'Not started')}</span>` : `<span class="chip warn">${L('Belum presensi', 'Register not taken')}</span>`}<span class="small muted">${total} ${t('students').toLowerCase()}</span></div>`;
+    }
+    const n = {}; rec.forEach((a) => (n[a.status] = (n[a.status] || 0) + 1));
+    const pres = (n.H || 0) + (n.T || 0);
+    const pct = Math.round((pres / Math.max(1, total)) * 100);
+    const S2 = ST();
+    return `<div class="tla"><div class="row" style="gap:6px"><b>${pres}/${total}</b><span class="small muted">${L('hadir', 'present')}</span>${['T', 'S', 'I', 'A'].filter((k) => n[k]).map((k) => `<span class="chip ${S2[k][1]}" title="${S2[k][0]}">${k} ${n[k]}</span>`).join('')}</div><div class="bar3" style="margin:6px 0 0;height:6px"><span class="o" style="width:${pct}%"></span><span class="b" style="width:${Math.round(((n.A || 0) / Math.max(1, total)) * 100)}%"></span></div></div>`;
+  }
+  function attStudent(sl, m, ph) {
+    const a = m ? (D().attendance || []).find((x) => x.meeting_id === m.id && x.student_id === S.user.id) : null;
+    if (a) { const x = ST()[a.status] || [a.status, '']; return `<div class="tla"><span class="chip ${x[1]}">${x[0]}</span>${a.note ? `<span class="small muted">${esc(a.note)}</span>` : ''}</div>`; }
+    return `<div class="tla"><span class="chip grey">${ph === 'next' ? L('Belum dimulai', 'Not started') : L('Belum dicatat', 'Not recorded yet')}</span></div>`;
+  }
   function todayCard() {
     const day = isoDay();
     const list = slotsOf(day);
     const today = App.today();
-    const ms = D().meetings || [];
-    const doneJ = (sl) => ms.some((m) => m.course_id === sl.course_id && m.date === today && (!sl.period || String(m.period) === String(sl.period)) && String(m.journal || '').trim());
-    const doneA = (sl) => ms.some((m) => m.course_id === sl.course_id && m.date === today && (!sl.period || String(m.period) === String(sl.period)) && (D().attendance || []).some((a) => a.meeting_id === m.id));
-    return `<div class="card"><div class="ch"><span class="ic">${icon('clock')}</span><h3>${t('todayLessons')}</h3><span class="grow"></span><a class="small" href="#/timetable">${t('timetable')} →</a></div>
-      ${list.length ? list.map((sl) => { const c = course(sl.course_id); return `<div class="tl"><div class="it"><div class="small muted nowrap" style="min-width:64px">${esc(sl.period ? (App.lang() === 'id' ? 'Jam ' : 'P') + sl.period : '')}<br>${esc(sl.start)}${sl.end ? '–' + esc(sl.end) : ''}</div>
-        <div class="grow"><a href="#/c/${c.id}/stream"><b>${esc(c.subject)}</b></a><div class="small muted">${esc(c.classes)}${sl.room ? ' · ' + esc(sl.room) : ''}</div></div>
-        ${isT() ? `<div class="row"><button class="sm" data-jr="${sl.id}">${icon('journal')}${doneJ(sl) ? '✓' : L('Jurnal', 'Journal')}</button><button class="sm" data-at="${sl.id}">${icon('user')}${doneA(sl) ? '✓' : L('Presensi', 'Register')}</button></div>` : ''}</div></div>`; }).join('')
-        : `<p class="muted small">${(D().timetable || []).length ? L('Tidak ada pelajaran hari ini.', 'No lessons today.') : L('Jadwal belum diisi.', 'Timetable is empty.') + (isT() ? ` <a href="#/timetable">${L('Isi jadwal', 'Fill it in')}</a>` : '')}</p>`}</div>`;
+    const now = hm(new Date());
+    const d = new Date().toLocaleDateString(App.lang() === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const items = list.map((sl) => ({ sl, c: course(sl.course_id), m: meetingOf(sl, today), ph: phase(sl, now) }));
+    const done = items.filter((x) => x.ph === 'done').length;
+    const taken = items.filter((x) => x.m && (D().attendance || []).some((a) => a.meeting_id === x.m.id)).length;
+    const holiday = (D().calendar || []).find((e) => e.type === 'holiday' && e.start <= today && (e.end || e.start) >= today);
+    const body = items.length ? `<div class="tline">${items.map(({ sl, c, m, ph }) => {
+        let prog = '';
+        if (ph === 'now' && sl.end) { const toMin = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)); const p = Math.max(0, Math.min(100, Math.round(((toMin(now) - toMin(sl.start)) / Math.max(1, toMin(sl.end) - toMin(sl.start))) * 100))); prog = `<div class="tlp"><span style="width:${p}%"></span></div>`; }
+        const hasJ = m && String(m.journal || '').trim();
+        return `<div class="tli ${ph}"><div class="tlt"><b>${esc(sl.start || '')}</b><span>${esc(sl.end || '')}</span></div><div class="tld"></div>
+          <div class="tlc"><div class="tlh"><div class="grow" style="min-width:0"><a href="#/c/${c.id}/stream"><b>${esc(c.subject)}</b></a> <span class="muted">· ${esc(c.classes || '')}</span>
+            ${ph === 'now' ? `<span class="chip">${L('Sedang berlangsung', 'Now')}</span>` : ''}<div class="small muted">${sl.period ? (App.lang() === 'id' ? 'Jam ke-' : 'Period ') + esc(sl.period) : ''}${sl.room ? ' · ' + esc(sl.room) : ''}${m && m.topic ? ' · ' + esc(m.topic) : ''}</div></div>
+            ${isT() ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="sm ${!m && ph !== 'next' ? 'pri' : ''}" data-at="${sl.id}">${icon('user')}${L('Presensi', 'Register')}</button><button class="sm" data-jr="${sl.id}" title="${L('Jurnal mengajar', 'Teaching journal')}">${icon('journal')}${hasJ ? '✓' : ''}</button></div>` : ''}</div>
+            ${isT() ? attTeacher(sl, m, ph) : attStudent(sl, m, ph)}${prog}</div></div>`; }).join('')}</div>`
+      : `<p class="muted small">${holiday ? `${L('Hari ini libur', 'Holiday today')}: <b>${esc(holiday.title)}</b>` : (D().timetable || []).length ? L('Tidak ada pelajaran hari ini.', 'No lessons today.') : L('Jadwal belum diisi.', 'Timetable is empty.') + (isT() ? ` <a href="#/timetable">${L('Isi jadwal', 'Fill it in')}</a>` : '')}</p>`;
+    return `<div class="card tlcard"><div class="ch"><span class="ic">${icon('clock')}</span><div class="grow"><h3 style="margin:0">${L('Timeline hari ini', "Today's timeline")}</h3><div class="small muted">${esc(d)}${items.length ? ` · ${items.length} ${L('pelajaran', 'lessons')} · ${done} ${L('selesai', 'done')}${isT() ? ` · ${L('presensi', 'register')} ${taken}/${items.length}` : ''}` : ''}</div></div><a class="small" href="#/timetable">${t('timetable')} →</a></div>${body}</div>`;
   }
   function bindToday() {
     $$('[data-jr],[data-at]').forEach((b) => (b.onclick = () => {

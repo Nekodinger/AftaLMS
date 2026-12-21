@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     o.click('#m-courses'); o.wait_for_selector('.cdrop')
     check(o.locator('.cdrop a:has-text("7 A")').count() == 1 and o.locator('.cdrop a:has-text("8 B")').count() == 1, 'Kelas dropdown lists the courses taught')
     o.screenshot(path='shots/v3_dropdown.png')
-    o.click('.cdrop a:has-text("Lihat semua")'); o.wait_for_selector('.hero h1')
+    o.click('.cdrop a:has-text("Lihat semua")'); o.wait_for_url('**/#/courses'); o.wait_for_selector('.hero h1:has-text("ajar")')
     check('ajar' in o.inner_text('.hero h1'), 'all-courses page opens')
 
     # timetable: add a slot for today

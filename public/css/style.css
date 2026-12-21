@@ -272,7 +272,7 @@ button.chip { border: 1px solid transparent; padding: 4px 10px; cursor: pointer;
 button.chip.on { background: var(--pri); color: #fff; }
 
 /* ---------- picker lists ---------- */
-.pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .pk { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; font-size: 13px; }
 .pk:hover { background: var(--soft); }
 .pk.on { background: var(--pri-2); border-color: var(--pri); }
@@ -364,3 +364,51 @@ button.chip.on { background: var(--pri); color: #fff; }
   .chint { display: none; }
 }
 button.pri.grn { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+/* ---------- avatars with photos ---------- */
+.avatar { position: relative; overflow: hidden; flex: none; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar.click { cursor: pointer; } .avatar.click:hover { outline: 2px solid var(--pri); }
+.avatar.xs { width: 20px; height: 20px; font-size: 9px; background: var(--pri-2); border: 0; cursor: default; display: inline-grid; vertical-align: middle; margin-right: 5px; }
+.avatar.md { width: 48px; height: 48px; font-size: 16px; background: var(--pri-2); border: 0; cursor: default; }
+.avatar.lg { width: 64px; height: 64px; font-size: 20px; background: var(--pri-2); border: 0; cursor: default; }
+.avatar.xl { width: 128px; height: 128px; font-size: 38px; background: var(--pri-2); border: 0; cursor: default; margin: 0 auto; }
+.avatar.wav { width: 56px; height: 56px; font-size: 18px; background: var(--pri-2); border: 0; margin: 16px auto 8px; display: grid; }
+.cfrom { display: flex; align-items: center; }
+
+/* ---------- green / red card icon ---------- */
+.kc { width: 20px; height: 20px; flex: none; vertical-align: -4px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.18)); }
+.kc .kg { fill: #16a34a; } .kc .kr { fill: #dc2626; }
+.menubar a .kc { width: 19px; height: 19px; }
+.kc.onbtn .kg, .kc.onbtn .kr { stroke: #fff; stroke-width: 1.2; }
+.qa .qcard .ic { background: none; }
+.qa .qcard.g { border-color: #bbe5c8; background: #f2fbf5; } .qa .qcard.r { border-color: #f6c6c6; background: #fff5f5; }
+.qa .qcard .kc { width: 26px; height: 26px; }
+.seg .kc { width: 18px; height: 18px; }
+th .kc { width: 16px; height: 16px; }
+
+/* ---------- today's timeline ---------- */
+.tline { position: relative; }
+.tli { display: grid; grid-template-columns: 58px 22px 1fr; align-items: stretch; }
+.tlt { text-align: right; padding-top: 12px; font-size: 13px; line-height: 1.25; } .tlt span { display: block; color: var(--muted); font-size: 12px; }
+.tld { position: relative; } .tld::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+.tli:first-child .tld::before { top: 18px; } .tli:last-child .tld::before { bottom: calc(100% - 18px); }
+.tld::after { content: ''; position: absolute; left: 4px; top: 13px; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #cfd5de; box-sizing: border-box; }
+.tli.done .tld::after { background: #cfd5de; }
+.tli.now .tld::after { border-color: var(--pri); background: var(--pri); box-shadow: 0 0 0 5px var(--pri-2); animation: pulse 1.8s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 9px rgba(148,99,247,.12); } }
+.tlc { margin: 4px 0 10px 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; min-width: 0; }
+.tli.now .tlc { border-color: var(--pri); box-shadow: 0 4px 14px rgba(148,99,247,.14); }
+.tli.done .tlc { background: var(--soft); }
+.tlh { display: flex; gap: 10px; align-items: flex-start; }
+.tla { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.tla > .row { flex-wrap: wrap; }
+.tla:has(> .chip) { flex-direction: row; align-items: center; gap: 8px; }
+.tlp { height: 4px; border-radius: 2px; background: var(--pri-2); margin-top: 8px; overflow: hidden; } .tlp span { display: block; height: 100%; background: var(--pri); }
+@media (max-width: 640px) { .tli { grid-template-columns: 46px 20px 1fr; } .tlh { flex-wrap: wrap; } }
+
+/* ---------- upload drop zone, admin tabs ---------- */
+.drop { display: flex; gap: 10px; align-items: center; justify-content: center; border: 2px dashed var(--line); border-radius: 14px; padding: 22px; color: var(--muted); cursor: pointer; text-align: center; }
+.drop:hover, .drop.over { border-color: var(--pri); background: var(--pri-2); color: var(--pri-d); }
+.drop.on { border-style: solid; border-color: var(--ok); background: var(--ok-2); color: var(--ink); }
+.atabs { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 0 10px; margin-bottom: 16px; display: flex; gap: 4px; }

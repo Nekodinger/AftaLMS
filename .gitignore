@@ -2,3 +2,5 @@ node_modules/
 shots/
 test/.demo.json
 .vercel
+test/sample.pdf
+test/sample.jpg

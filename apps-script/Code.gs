@@ -11,7 +11,7 @@
  */
 
 var TABLES = {
-  Users: ['id', 'role', 'username', 'email', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'status', 'admin', 'created_at'],
+  Users: ['id', 'role', 'username', 'email', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'status', 'admin', 'photo', 'created_at'],
   Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'code', 'kind', 'created_at'],
   Enrollments: ['id', 'course_id', 'student_id', 'created_at'],
   Groups: ['id', 'course_id', 'name', 'members'],
@@ -26,7 +26,7 @@ var TABLES = {
   Activity: ['id', 'course_id', 'text', 'created_at'],
   Timetable: ['id', 'course_id', 'day', 'period', 'start', 'end', 'room', 'created_at'],
   Calendar: ['id', 'title', 'start', 'end', 'type', 'note', 'template', 'created_at'],
-  LessonPlans: ['id', 'course_id', 'title', 'date', 'week', 'duration', 'objectives', 'coverage', 'activities', 'assessment', 'resources', 'differentiation', 'reflection', 'status', 'created_at'],
+  LessonPlans: ['id', 'course_id', 'title', 'subtopic', 'file', 'date', 'week', 'duration', 'objectives', 'coverage', 'activities', 'assessment', 'resources', 'differentiation', 'reflection', 'status', 'created_at'],
   TermReports: ['id', 'course_id', 'term', 'student_id', 'mark', 'grade', 'comment', 'published', 'updated_at'],
   DiplomaReqs: ['id', 'title', 'category', 'description', 'target', 'unit', 'created_at'],
   DiplomaRecords: ['id', 'req_id', 'student_id', 'value', 'evidence', 'note', 'updated_by', 'updated_at'],
@@ -38,7 +38,7 @@ var TABLES = {
 var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1, activities: 1, admins: 1, reactions: 1 };
 var TOKEN_DAYS = 14;
 var OWNER_EMAIL = 'afta.jadid18@gmail.com'; // owner: admin + teacher, approves new teachers
-var SCHEMA_VERSION = '5';
+var SCHEMA_VERSION = '6';
 var MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ setup */
@@ -233,6 +233,21 @@ function removeWhere(name, fn) {
   delete CACHE[name];
 }
 
+/** Delete every row matching fn in one rewrite (fast for many rows). */
+function purge(name, fn) {
+  var all = rows(name);
+  if (!all.some(fn)) return 0;
+  var head = headers(name);
+  var sh = sheet(name);
+  var n = sh.getLastRow() - 1;
+  var vals = sh.getRange(2, 1, n, head.length).getValues();
+  var keep = vals.filter(function (v, i) { return !fn(all[i]); });
+  if (keep.length) sh.getRange(2, 1, keep.length, head.length).setValues(keep);
+  sh.deleteRows(2 + keep.length, n - keep.length);
+  delete CACHE[name];
+  return n - keep.length;
+}
+
 function log(courseId, text) {
   insert('Activity', { course_id: courseId, text: text });
 }
@@ -341,6 +356,84 @@ function resetPassword(b) {
 
 /* ------------------------------------------------------------------ admin */
 
+var ADMIN = {};
+function regAdmin() {
+  ADMIN = { adminUsers: adminUsers, adminUpdateUser: adminUpdateUser, adminResetPassword: adminResetPassword,
+    adminCourses: adminCourses, adminArchiveCourse: adminArchiveCourse, adminDeleteCourse: adminDeleteCourse,
+    adminDeleteUser: adminDeleteUser, setSchool: setSchool };
+}
+
+function setSchool(me, b) {
+  var n = String(b.name || '').trim().slice(0, 120);
+  if (!n) throw new Error('Nama sekolah wajib diisi.');
+  PropertiesService.getScriptProperties().setProperty('SCHOOL_NAME', n);
+  return { school: n };
+}
+
+function adminCourses(me) {
+  var names = {}, count = {};
+  rows('Users').forEach(function (u) { names[u.id] = u.name; });
+  rows('Enrollments').forEach(function (e) { count[e.course_id] = (count[e.course_id] || 0) + 1; });
+  return rows('Courses').map(function (c) { var o = clean(c); delete o.weights; o.teacher_name = names[c.teacher_id] || ''; o.students = count[c.id] || 0; return o; });
+}
+
+function adminArchiveCourse(me, b) {
+  if (!find('Courses', b.id)) throw new Error('Kelas tidak ditemukan.');
+  return clean(update('Courses', b.id, { archived: !!b.archived }));
+}
+
+/** Permanently delete a course and everything inside it. */
+function adminDeleteCourse(me, b) {
+  var c = find('Courses', b.id);
+  if (!c) throw new Error('Kelas tidak ditemukan.');
+  var aids = {}, mids = {}, chat = 'course_' + c.id;
+  rows('Assessments').forEach(function (a) { if (a.course_id === c.id) aids[a.id] = 1; });
+  rows('Meetings').forEach(function (m) { if (m.course_id === c.id) mids[m.id] = 1; });
+  var inC = function (r) { return r.course_id === c.id; };
+  purge('Scores', function (r) { return aids[r.assessment_id]; });
+  purge('Submissions', function (r) { return aids[r.assessment_id]; });
+  purge('Comments', function (r) { return aids[r.assessment_id]; });
+  purge('Attendance', function (r) { return mids[r.meeting_id]; });
+  ['Assessments', 'Meetings', 'Enrollments', 'Groups', 'Posts', 'Topics', 'Activity', 'Timetable', 'LessonPlans', 'TermReports'].forEach(function (t) { purge(t, inC); });
+  purge('Messages', function (r) { return r.chat_id === chat; });
+  purge('ChatReads', function (r) { return r.chat_id === chat; });
+  purge('Chats', function (r) { return r.id === chat; });
+  purge('Cards', function (r) { return r.course_id === c.id; });
+  remove('Courses', c.id);
+  return { ok: true };
+}
+
+/** Permanently delete an account (students, or teachers without courses). */
+function adminDeleteUser(me, b) {
+  var u = find('Users', b.id);
+  if (!u) throw new Error('Akun tidak ditemukan.');
+  if (isOwner(u) || u.id === me.id) throw new Error('Akun ini tidak bisa dihapus.');
+  if (u.role === 'teacher' && rows('Courses').some(function (c) { return c.teacher_id === u.id; })) throw new Error('Guru ini masih punya kelas. Hapus atau pindahkan kelasnya dulu, atau nonaktifkan akunnya.');
+  var mine = function (r) { return r.student_id === u.id; };
+  ['Enrollments', 'Submissions', 'Scores', 'Comments', 'Attendance', 'Cards', 'DiplomaRecords', 'TermReports'].forEach(function (t) { purge(t, mine); });
+  purge('ChatReads', function (r) { return r.user_id === u.id; });
+  rows('Groups').forEach(function (g) { if ((g.members || []).indexOf(u.id) >= 0) update('Groups', g.id, { members: g.members.filter(function (x) { return x !== u.id; }) }); });
+  rows('Chats').forEach(function (ch) { if (ch.type !== 'course' && (ch.members || []).indexOf(u.id) >= 0) update('Chats', ch.id, { members: ch.members.filter(function (x) { return x !== u.id; }) }); });
+  remove('Users', u.id);
+  return { ok: true };
+}
+
+/** Profile photo: teachers upload for themselves and for students; admins for anyone. */
+function setPhoto(me, b) {
+  var u = find('Users', b.userId || me.id);
+  if (!u) throw new Error('Akun tidak ditemukan.');
+  var ok = isAdmin(me) || (me.role === 'teacher' && (u.id === me.id || u.role === 'student'));
+  if (!ok) throw new Error('Foto profil diunggah oleh guru.');
+  if (isOwner(u) && me.id !== u.id) throw new Error('Akun pemilik tidak bisa diubah.');
+  var photo = '';
+  if (b.file) {
+    if (!/^image\//.test(b.file.mime || '')) throw new Error('File harus berupa gambar.');
+    photo = saveFile('photo-' + u.id + '-' + String(b.file.name || 'img'), b.file.mime, b.file.data).id;
+  }
+  if (u.photo) { try { DriveApp.getFileById(u.photo).setTrashed(true); } catch (e) { /* ignore */ } }
+  return publicUser(update('Users', u.id, { photo: photo }));
+}
+
 function adminUsers(me) {
   return rows('Users').map(publicUser);
 }
@@ -411,7 +504,9 @@ function migrate() {
 }
 
 function route(b) {
+  regAdmin();
   if (b.action === 'ping') return { pong: true };
+  if (b.action === 'info') return { school: schoolName() };
   migrate();
   if (b.action === 'login') return login(b);
   if (b.action === 'register' || b.action === 'forgotPassword' || b.action === 'resetPassword') {
@@ -431,9 +526,10 @@ function route(b) {
     if (b.action === 'changePassword') return changePassword(me, b);
     if (CHAT[b.action]) return CHAT[b.action](me, b);
     if (b.action === 'setChatPolicy') { if (!isAdmin(me)) throw new Error('Not allowed'); PropertiesService.getScriptProperties().setProperty('ALLOW_STUDENT_DM', b.allow ? 'true' : 'false'); return { allowStudentDm: !!b.allow }; }
-    if (b.action === 'adminUsers' || b.action === 'adminUpdateUser' || b.action === 'adminResetPassword') {
+    if (b.action === 'setPhoto') return setPhoto(me, b);
+    if (ADMIN[b.action]) {
       if (!isAdmin(me)) throw new Error('Not allowed');
-      return { adminUsers: adminUsers, adminUpdateUser: adminUpdateUser, adminResetPassword: adminResetPassword }[b.action](me, b);
+      return ADMIN[b.action](me, b);
     }
     if (me.role === 'student') {
       if (b.action === 'joinCourse') return joinCourse(me, b);
@@ -502,9 +598,12 @@ function teacherData(me) {
     diplomaRecords: rows('DiplomaRecords').map(clean),
     cards: cardsFor(me, courses).map(clean),
     activeTerm: activeTerm(),
-    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name }; })
+    school: schoolName(),
+    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name, photo: u.photo || '' }; })
   };
 }
+
+function schoolName() { return PropertiesService.getScriptProperties().getProperty('SCHOOL_NAME') || ''; }
 
 function activeTerm() { return PropertiesService.getScriptProperties().getProperty('ACTIVE_TERM') || ''; }
 
@@ -569,7 +668,9 @@ function studentData(me) {
     diplomaReqs: rows('DiplomaReqs').map(clean),
     diplomaRecords: rows('DiplomaRecords').filter(function (r) { return r.student_id === me.id; }).map(clean),
     cards: rows('Cards').filter(function (c) { return c.student_id === me.id; }).map(function (c) { var o = clean(c); o.by_name = (find('Users', c.by_id) || {}).name || ''; return o; }),
-    activeTerm: activeTerm()
+    activeTerm: activeTerm(),
+    school: schoolName(),
+    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name, photo: u.photo || '' }; })
   };
 }
 
@@ -991,14 +1092,15 @@ function setActiveTerm(me, b) {
 function saveLessonPlan(me, b) {
   var p = b.plan || {};
   ownCourse(me, p.course_id);
-  var data = {
-    course_id: p.course_id, title: String(p.title || '').trim(), date: String(p.date || ''), week: String(p.week || ''), duration: String(p.duration || ''),
-    objectives: String(p.objectives || ''), coverage: String(p.coverage || ''), activities: p.activities || [], assessment: String(p.assessment || ''),
-    resources: String(p.resources || ''), differentiation: String(p.differentiation || ''), reflection: String(p.reflection || ''),
-    status: p.status === 'final' ? 'final' : 'draft'
-  };
-  if (!data.title) throw new Error('Judul wajib diisi.');
+  var data = { course_id: p.course_id, title: String(p.title || '').trim(), subtopic: String(p.subtopic || '').trim(), date: String(p.date || '') };
+  if (!data.title) throw new Error('Topik wajib diisi.');
+  if (!data.date) throw new Error('Tanggal wajib diisi.');
+  if (b.file) {
+    if (!/pdf$/i.test(b.file.mime || '') && !/\.pdf$/i.test(b.file.name || '')) throw new Error('File harus PDF.');
+    data.file = saveFile(String(b.file.name || 'lesson-plan.pdf'), 'application/pdf', b.file.data);
+  }
   if (p.id) { var cur = find('LessonPlans', p.id); if (!cur) throw new Error('Not found'); ownCourse(me, cur.course_id); return clean(update('LessonPlans', p.id, data)); }
+  if (!data.file) throw new Error('Unggah file PDF rencana pembelajaran.');
   return clean(insert('LessonPlans', data));
 }
 
@@ -1159,7 +1261,7 @@ function chatList(me) {
   var chats = myChats(me);
   var sm = summarize(me, chats);
   var names = {};
-  rows('Users').forEach(function (u) { names[u.id] = { name: u.name, role: u.role }; });
+  rows('Users').forEach(function (u) { names[u.id] = { name: u.name, role: u.role, photo: u.photo || '' }; });
   chats.forEach(function (c) {
     var l = sm.last[c.id];
     c.last = l ? { text: l.deleted ? '' : (l.text || (l.file ? '[' + (l.file.kind || 'file') + '] ' + l.file.name : '')), sender_id: l.sender_id, deleted: l.deleted === true, created_at: l.created_at } : null;
@@ -1168,7 +1270,7 @@ function chatList(me) {
     c.sort = l ? l.created_at : (c.last_at || '');
   });
   chats.sort(function (a, b) { return String(b.sort).localeCompare(String(a.sort)); });
-  return { chats: chats, users: names, contacts: contacts(me).map(function (u) { return { id: u.id, name: u.name, role: u.role, 'class': u['class'] || '' }; }), allowStudentDm: allowStudentDm() };
+  return { chats: chats, users: names, contacts: contacts(me).map(function (u) { return { id: u.id, name: u.name, role: u.role, 'class': u['class'] || '', photo: u.photo || '' }; }), allowStudentDm: allowStudentDm() };
 }
 
 function chatUnread(me) {

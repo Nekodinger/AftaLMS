@@ -57,6 +57,7 @@ class Sheet {
   }
   appendRow(row) { this.data.length = this.getLastRow(); this.data.push(row.map(store)); }
   deleteRow(r) { this.data.splice(r - 1, 1); }
+  deleteRows(r, n) { this.data.splice(r - 1, n); }
   setFrozenRows() {}
 }
 
@@ -84,6 +85,7 @@ function createRuntime(opts = {}) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     DriveApp: {
       createFolder: () => folder, getFolderById: () => folder,
+      getFileById: (id) => ({ setTrashed: () => { delete files[id]; } }),
       Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
     },
     CacheService: { getScriptCache: () => ({ put: (k, v) => { cache[k] = String(v); }, get: (k) => (k in cache ? cache[k] : null), remove: (k) => { delete cache[k]; } }) },

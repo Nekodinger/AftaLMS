@@ -18,11 +18,11 @@
     let cid = preCourse || App.LS.get('cardc', teacherCourses[0] ? teacherCourses[0].id : '');
     const picked = new Set(preIds || []);
     const m = modal(`<h2>${L('Beri kartu', 'Give a card')}</h2>
-      <div class="seg" id="g-t"><button type="button" data-t="green">🟩 ${L('Kartu hijau', 'Green card')}</button><button type="button" data-t="red">🟥 ${L('Kartu merah', 'Red card')}</button></div>
+      <div class="seg" id="g-t"><button type="button" data-t="green">${App.cardIcon('green')} ${L('Kartu hijau', 'Green card')}</button><button type="button" data-t="red">${App.cardIcon('red')} ${L('Kartu merah', 'Red card')}</button></div>
       <div class="small muted" id="g-h" style="margin:-6px 0 12px"></div>
       <div class="f2"><div class="field"><label>${t('courses')}</label><select id="g-c">${admin ? `<option value="">${L('Semua siswa (admin)', 'All students (admin)')}</option>` : ''}${teacherCourses.map((c) => `<option value="${c.id}">${esc(c.subject)}${c.classes ? ' · ' + esc(c.classes) : ''}</option>`).join('')}</select></div>
         <div class="field"><label>${t('date')}</label><input id="g-d" type="date" value="${App.today()}"></div></div>
-      <div class="field"><label>${L('Siswa', 'Students')} <span class="muted small" id="g-n"></span></label><div class="row" style="margin-bottom:6px"><input id="g-q" placeholder="${L('Cari nama…', 'Search name…')}" style="flex:1"><button type="button" class="sm" id="g-all">${L('Pilih semua', 'Select all')}</button><button type="button" class="sm" id="g-none">${L('Kosongkan', 'Clear')}</button></div><div class="pick" id="g-s"></div></div>
+      <div class="field"><label>${L('Siswa', 'Students')} <span class="muted small" id="g-n"></span></label><div class="row" style="margin-bottom:6px"><input id="g-q" placeholder="${L('Cari nama…', 'Search name…')}" style="flex:1"><button type="button" class="sm" id="g-all">${L('Pilih semua', 'Select all')}</button><button type="button" class="sm" id="g-none">${L('Kosongkan', 'Clear')}</button></div><div class="plist" id="g-s"></div></div>
       <div class="field"><label>${L('Kategori', 'Category')}</label><div class="row" id="g-p" style="flex-wrap:wrap;gap:6px"></div><input id="g-cat" style="margin-top:8px" placeholder="${L('atau tulis kategori sendiri', 'or type your own')}"></div>
       <div class="f2"><div class="field"><label>${L('Poin', 'Points')}</label><input id="g-pt" type="number" min="1" max="100" value="1"></div><div class="field"><label>${L('Catatan', 'Note')} <span class="muted small">(${L('opsional, terlihat siswa', 'optional, visible to students')})</span></label><input id="g-no"></div></div>
       <div class="foot"><button data-close>${t('cancel')}</button><button class="pri" id="g-ok">${L('Berikan', 'Give')}</button></div>`, { wide: true });
@@ -32,7 +32,7 @@
     const drawStudents = () => {
       const q = $('#g-q', el).value.toLowerCase();
       const list = students().filter((s) => !q || s.name.toLowerCase().includes(q));
-      $('#g-s', el).innerHTML = list.map((s) => `<label class="pk ${picked.has(s.id) ? 'on' : ''}"><input type="checkbox" value="${s.id}" ${picked.has(s.id) ? 'checked' : ''}><span class="avatar sm">${esc(App.initials(s.name))}</span><span>${esc(s.name)}<br><span class="small muted">${esc(s['class'] || '')}</span></span></label>`).join('') || `<div class="small muted">${t('noData')}</div>`;
+      $('#g-s', el).innerHTML = list.map((s) => `<label class="pk ${picked.has(s.id) ? 'on' : ''}"><input type="checkbox" value="${s.id}" ${picked.has(s.id) ? 'checked' : ''}>${App.av(s, 'sm')}<span>${esc(s.name)}<br><span class="small muted">${esc(s['class'] || '')}</span></span></label>`).join('') || `<div class="small muted">${t('noData')}</div>`;
       $$('input', $('#g-s', el)).forEach((x) => (x.onchange = () => { x.checked ? picked.add(x.value) : picked.delete(x.value); x.parentElement.classList.toggle('on', x.checked); count(); }));
       count();
     };
@@ -68,8 +68,8 @@
     const s = sum(list);
     Teacher.shell(`<div class="hero"><h1>${L('Kartu hijau & merah', 'Green & red cards')}</h1><div class="muted">${L('Kartu hijau untuk kebiasaan baik, kartu merah untuk kebiasaan yang perlu diperbaiki.', 'Green cards for good habits, red cards for habits to improve.')}</div></div>
       <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
-        <div class="card stat g"><div class="small muted">🟩 ${L('Poin hijau', 'Green points')}</div><div class="big">${s.g}</div></div>
-        <div class="card stat r"><div class="small muted">🟥 ${L('Poin merah', 'Red points')}</div><div class="big">${s.r}</div></div>
+        <div class="card stat g"><div class="small muted row">${App.cardIcon('green')} ${L('Poin hijau', 'Green points')}</div><div class="big">${s.g}</div></div>
+        <div class="card stat r"><div class="small muted row">${App.cardIcon('red')} ${L('Poin merah', 'Red points')}</div><div class="big">${s.r}</div></div>
         <div class="card stat"><div class="small muted">${L('Total (hijau − merah)', 'Net (green − red)')}</div><div class="big">${s.g - s.r}</div></div></div>
       <div class="card"><h3>${L('Riwayat', 'History')}</h3>${list.length ? `<div class="clist">${list.map((c) => `<div class="citem ${c.type}">${chipCard(c)}<div class="grow"><b>${esc(c.category)}</b>${c.note ? `<div class="small">${esc(c.note)}</div>` : ''}<div class="small muted">${fmtDate(c.date)} · ${esc(c.by_name || '')}${c.course_id && D().byId[c.course_id] ? ' · ' + esc(D().byId[c.course_id].subject) : ''}</div></div></div>`).join('')}</div>` : `<div class="empty">${L('Belum ada kartu.', 'No cards yet.')}</div>`}</div>`, 'cards');
   }
@@ -90,12 +90,12 @@
     const name = (id) => (D().byId[id] || {}).name || ((D().teachers || []).find((u) => u.id === id) || {}).name || ((S.adminUsers || []).find((u) => u.id === id) || {}).name || '';
     Teacher.shell(`<div class="hero"><h1>${L('Kartu hijau & merah', 'Green & red cards')}</h1><div class="row">
         <select id="cf" style="width:auto"><option value="">${S.user.admin ? L('Semua siswa', 'All students') : L('Semua kelas saya', 'All my courses')}</option>${courses.map((c) => `<option value="${c.id}" ${c.id === f ? 'selected' : ''}>${esc(c.subject)}${c.classes ? ' · ' + esc(c.classes) : ''}</option>`).join('')}</select>
-        <span class="muted">🟩 ${tot.g} · 🟥 ${tot.r}</span><span class="grow"></span>
-        <button class="pri grn" id="gg">🟩 ${L('Kartu hijau', 'Green card')}</button><button class="pri danger" id="gr">🟥 ${L('Kartu merah', 'Red card')}</button></div></div>
+        <span class="muted row" style="gap:4px">${App.cardIcon('green')} ${tot.g} &nbsp; ${App.cardIcon('red')} ${tot.r}</span><span class="grow"></span>
+        <button class="pri grn" id="gg">${App.cardIcon('green', 'onbtn')}${L('Kartu hijau', 'Green card')}</button><button class="pri danger" id="gr">${App.cardIcon('red', 'onbtn')}${L('Kartu merah', 'Red card')}</button></div></div>
       <div class="cols" style="display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:start">
-        <div class="card"><h3>${L('Papan poin', 'Leaderboard')}</h3><div class="tbl"><table><thead><tr><th>#</th><th>${t('name')}</th><th class="right">🟩</th><th class="right">🟥</th><th class="right">${L('Total', 'Net')}</th><th></th></tr></thead><tbody>
-          ${rows.map((p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.s.name)}</b><div class="small muted">${esc(p.s['class'] || '')}</div></td><td class="right" style="color:var(--ok)">${p.g}</td><td class="right" style="color:var(--bad)">${p.r}</td><td class="right"><b>${p.g - p.r}</b></td>
-            <td class="right nowrap"><button class="sm" data-g="green|${p.s.id}" title="${L('Kartu hijau', 'Green card')}">🟩</button><button class="sm" data-g="red|${p.s.id}" title="${L('Kartu merah', 'Red card')}">🟥</button><button class="sm" data-h="${p.s.id}">${L('Riwayat', 'History')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noData')}</td></tr>`}</tbody></table></div></div>
+        <div class="card"><h3>${L('Papan poin', 'Leaderboard')}</h3><div class="tbl"><table><thead><tr><th>#</th><th>${t('name')}</th><th class="right">${App.cardIcon('green')}</th><th class="right">${App.cardIcon('red')}</th><th class="right">${L('Total', 'Net')}</th><th></th></tr></thead><tbody>
+          ${rows.map((p, i) => `<tr><td>${i + 1}</td><td class="row" style="flex-wrap:nowrap">${App.av(p.s, 'sm')}<span><b>${esc(p.s.name)}</b><div class="small muted">${esc(p.s['class'] || '')}</div></span></td><td class="right" style="color:var(--ok)">${p.g}</td><td class="right" style="color:var(--bad)">${p.r}</td><td class="right"><b>${p.g - p.r}</b></td>
+            <td class="right nowrap"><button class="sm" data-g="green|${p.s.id}" title="${L('Kartu hijau', 'Green card')}">${App.cardIcon('green')}</button><button class="sm" data-g="red|${p.s.id}" title="${L('Kartu merah', 'Red card')}">${App.cardIcon('red')}</button><button class="sm" data-h="${p.s.id}">${L('Riwayat', 'History')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noData')}</td></tr>`}</tbody></table></div></div>
         <div class="card"><h3>${L('Terbaru', 'Recent')}</h3>${recent.length ? `<div class="clist">${recent.map((c) => `<div class="citem ${c.type}">${chipCard(c)}<div class="grow"><b>${esc(name(c.student_id))}</b> · ${esc(c.category)}${c.note ? `<div class="small">${esc(c.note)}</div>` : ''}<div class="small muted">${fmtDate(c.date)}${c.by_id === S.user.id ? '' : ' · ' + esc(name(c.by_id) || L('guru lain', 'another teacher'))}</div></div>${c.by_id === S.user.id || S.user.admin ? `<button class="sm link" data-x="${c.id}" title="${t('del')}">✕</button>` : ''}</div>`).join('')}</div>` : `<div class="empty">${L('Belum ada kartu.', 'No cards yet.')}</div>`}</div></div>`, 'cards');
     $('#cf').onchange = (e) => { App.LS.set('cardf', e.target.value); App.render(); };
     $('#gg').onclick = () => giveForm('green', null, f || undefined);
@@ -109,7 +109,7 @@
     const s = D().byId[sid] || {};
     const list = (D().cards || []).filter((c) => c.student_id === sid).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const t2 = sum(list);
-    modal(`<h2>${esc(s.name || '')}</h2><p class="muted">🟩 ${t2.g} · 🟥 ${t2.r} · ${L('Total', 'Net')} ${t2.g - t2.r}</p>
+    modal(`<h2>${esc(s.name || '')}</h2><p class="muted row" style="gap:4px">${App.cardIcon('green')} ${t2.g} &nbsp; ${App.cardIcon('red')} ${t2.r} &nbsp; · ${L('Total', 'Net')} ${t2.g - t2.r}</p>
       <div class="clist">${list.map((c) => `<div class="citem ${c.type}">${chipCard(c)}<div class="grow"><b>${esc(c.category)}</b>${c.note ? `<div class="small">${esc(c.note)}</div>` : ''}<div class="small muted">${fmtDate(c.date)}</div></div></div>`).join('') || `<div class="empty">${L('Belum ada kartu.', 'No cards yet.')}</div>`}</div>
       <div class="foot"><button data-close>${t('close') || 'OK'}</button></div>`);
   }

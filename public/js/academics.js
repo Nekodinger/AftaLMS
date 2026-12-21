@@ -11,83 +11,64 @@
 
   /* ---------------- academics landing ---------------- */
   function landing() {
-    const items = [isT() ? ['#/lesson-plans', 'journal', L('Rencana Pembelajaran', 'Lesson Plans'), L('Modul ajar per pertemuan: tujuan, cakupan "I can…", kegiatan guru dan siswa, asesmen.', 'Plans per lesson: objectives, "I can…" coverage, teacher and student activities, assessment.')] : null,
+    const items = [isT() ? ['#/lesson-plans', 'journal', L('Rencana Pembelajaran', 'Lesson Plans'), L('Unggah PDF rencana pembelajaran per kelas, dengan tanggal, topik, dan sub topik.', 'Upload lesson plan PDFs per class, with date, topic and subtopic.')] : null,
       ['#/reports', 'file', L('Rapor (Term Reports)', 'Term Reports'), isT() ? L('Nilai akhir dan komentar per siswa, diisi dari gradebook, lalu diterbitkan.', 'Final marks and comments per student, filled from the gradebook, then published.') : L('Rapor yang sudah diterbitkan guru.', 'Reports your teachers have published.')],
       ['#/diploma', 'target', 'Diploma Track', L('Syarat kelulusan dan kemajuan setiap siswa.', 'Graduation requirements and each student\'s progress.')],
       ['#/clubs', 'users', L('Klub / Ekskul', 'Clubs'), L('Anggota, presensi, dan nilai ekstrakurikuler.', 'Members, attendance and club grades.')]].filter(Boolean);
     Teacher.shell(`<div class="hero"><h1>${L('Akademik', 'Academics')}</h1></div><div class="grid">${items.map(([h, ic, tt, d]) => `<a class="card ccard" href="${h}"><div class="top2"><div class="ico">${icon(ic)}</div><div class="s">${tt}</div></div><p class="muted small" style="margin:10px 0 0">${d}</p></a>`).join('')}</div>`, 'lessonplans');
   }
 
-  /* ---------------- lesson plans ---------------- */
+  /* ---------------- lesson plans (PDF upload) ---------------- */
   function planForm(plan, preset) {
-    const cs = myCourses('course');
+    const cs = myCourses('all');
     if (!cs.length) return toast(L('Buat kelas dulu.', 'Create a course first.'), true);
     const isNew = !plan;
-    plan = plan || Object.assign({ course_id: cs[0].id, status: 'draft', date: App.today(), duration: '2 x 45 menit', activities: [
-      { phase: L('Pendahuluan', 'Opening'), minutes: 10, teacher: '', student: '' }, { phase: L('Kegiatan inti', 'Main activity'), minutes: 60, teacher: '', student: '' }, { phase: L('Penutup', 'Closing'), minutes: 20, teacher: '', student: '' }] }, preset || {});
-    const acts = (plan.activities || []).map((a) => Object.assign({}, a));
-    const m = modal(`<h2>${isNew ? L('Rencana pembelajaran baru', 'New lesson plan') : t('edit')}</h2>
-      <div class="f2"><div class="field"><label>${t('courses')}</label><select id="p-c">${cs.map((c) => `<option value="${c.id}" ${c.id === plan.course_id ? 'selected' : ''}>${esc(cname(c))}</option>`).join('')}</select></div>
-        <div class="field"><label>${t('title')} / ${t('topic')}</label><input id="p-t" value="${esc(plan.title || '')}"></div></div>
-      <div class="f3"><div class="field"><label>${t('date')}</label><input id="p-d" type="date" value="${esc(plan.date || '')}"></div><div class="field"><label>${L('Minggu ke-', 'Week')}</label><input id="p-w" value="${esc(plan.week || '')}"></div>
-        <div class="field"><label>${L('Alokasi waktu', 'Duration')}</label><input id="p-du" value="${esc(plan.duration || '')}"></div></div>
-      <h3>Objectives and Coverage</h3>
-      <div class="f2"><div class="field"><label>Objectives <span class="muted small">(${L('tujuan pembelajaran', 'learning goals')})</span></label><textarea id="p-o" placeholder="${L('Siswa mampu …', 'Students will be able to …')}">${esc(plan.objectives || '')}</textarea></div>
-        <div class="field"><label>Coverage <span class="muted small">("I can …")</span></label><textarea id="p-cv" placeholder="I can …&#10;I can …">${esc(plan.coverage || '')}</textarea></div></div>
-      <h3>${L('Langkah pembelajaran', 'Lesson steps')}</h3><div id="p-acts"></div><button class="sm" id="p-add" type="button">${icon('plus')}${L('Tambah langkah', 'Add step')}</button>
-      <div class="f2" style="margin-top:14px"><div class="field"><label>${L('Asesmen', 'Assessment')}</label><textarea id="p-as">${esc(plan.assessment || '')}</textarea></div>
-        <div class="field"><label>${L('Media & sumber belajar', 'Resources')}</label><textarea id="p-r">${esc(plan.resources || '')}</textarea></div></div>
-      <div class="f2"><div class="field"><label>${L('Diferensiasi', 'Differentiation')}</label><textarea id="p-df">${esc(plan.differentiation || '')}</textarea></div>
-        <div class="field"><label>${L('Refleksi (setelah mengajar)', 'Reflection (after teaching)')}</label><textarea id="p-rf">${esc(plan.reflection || '')}</textarea></div></div>
-      <div class="row"><label class="check"><input type="radio" name="p-s" value="draft" ${plan.status !== 'final' ? 'checked' : ''}> ${t('draft')}</label><label class="check"><input type="radio" name="p-s" value="final" ${plan.status === 'final' ? 'checked' : ''}> Final</label></div>
-      <div class="foot">${!isNew ? `<button class="danger" id="p-x" style="margin-right:auto">${t('del')}</button><button id="p-dup">${icon('copy')}${L('Duplikat', 'Duplicate')}</button>` : ''}<button data-close>${t('cancel')}</button><button class="pri" id="p-ok">${t('save')}</button></div>`, { wide: true });
-    const drawActs = () => {
-      $('#p-acts', m.el).innerHTML = `<div class="tbl"><table><thead><tr><th style="width:150px">${L('Tahap', 'Phase')}</th><th style="width:80px">${L('Menit', 'Min')}</th><th>${L('Kegiatan guru', 'Teacher')}</th><th>${L('Kegiatan siswa', 'Students')}</th><th></th></tr></thead><tbody>
-        ${acts.map((a, i) => `<tr><td><input data-k="phase" data-i="${i}" value="${esc(a.phase || '')}"></td><td><input data-k="minutes" data-i="${i}" type="number" value="${esc(a.minutes || '')}"></td><td><textarea data-k="teacher" data-i="${i}" style="min-height:60px">${esc(a.teacher || '')}</textarea></td><td><textarea data-k="student" data-i="${i}" style="min-height:60px">${esc(a.student || '')}</textarea></td><td><button type="button" class="sm danger" data-rm="${i}">✕</button></td></tr>`).join('')}</tbody></table></div>
-        <div class="small muted" style="margin:6px 0">${L('Total', 'Total')}: ${acts.reduce((s, a) => s + (Number(a.minutes) || 0), 0)} ${L('menit', 'min')}</div>`;
-      $$('[data-k]', m.el).forEach((x) => (x.oninput = () => { acts[+x.dataset.i][x.dataset.k] = x.dataset.k === 'minutes' ? Number(x.value) || 0 : x.value; }));
-      $$('[data-rm]', m.el).forEach((x) => (x.onclick = () => { acts.splice(+x.dataset.rm, 1); drawActs(); }));
+    plan = plan || Object.assign({ course_id: cs[0].id, date: App.today() }, preset || {});
+    let file = null;
+    const m = modal(`<h2>${isNew ? L('Unggah rencana pembelajaran', 'Upload a lesson plan') : t('edit')}</h2>
+      <div class="f2"><div class="field"><label>${L('Kelas', 'Class')}</label><select id="p-c">${cs.map((c) => `<option value="${c.id}" ${c.id === plan.course_id ? 'selected' : ''}>${esc(cname(c))}</option>`).join('')}</select></div>
+        <div class="field"><label>${t('date')}</label><input id="p-d" type="date" value="${esc(plan.date || '')}"></div></div>
+      <div class="field"><label>${L('Topik', 'Topic')}</label><input id="p-t" value="${esc(plan.title || '')}" placeholder="${L('mis. Magnetic Fields', 'e.g. Magnetic Fields')}"></div>
+      <div class="field"><label>${L('Sub topik', 'Subtopic')}</label><input id="p-s" value="${esc(plan.subtopic || '')}" placeholder="${L('mis. Gaya pada kawat berarus', 'e.g. Force on a current-carrying wire')}"></div>
+      <div class="field"><label>${L('File PDF', 'PDF file')}</label>
+        ${plan.file ? `<div class="small" style="margin-bottom:6px">${icon('file')} <a href="${esc(plan.file.url)}" target="_blank" rel="noopener">${esc(plan.file.name)}</a> <span class="muted">${L('(unggah lagi untuk mengganti)', '(upload again to replace)')}</span></div>` : ''}
+        <label class="drop" id="p-drop">${icon('upload')}<span id="p-fn">${L('Pilih atau seret PDF ke sini (maks. 10 MB)', 'Choose or drop a PDF here (max 10 MB)')}</span><input type="file" id="p-f" accept="application/pdf,.pdf" hidden></label></div>
+      <div class="foot">${!isNew ? `<button class="danger" id="p-x" style="margin-right:auto">${t('del')}</button>` : ''}<button data-close>${t('cancel')}</button><button class="pri" id="p-ok">${t('save')}</button></div>`);
+    const pick = async (f) => {
+      if (!f) return;
+      if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) return toast(L('File harus PDF.', 'The file must be a PDF.'), true);
+      try { file = await App.readFile(f); file.mime = 'application/pdf'; $('#p-fn', m.el).innerHTML = `<b>${esc(f.name)}</b> · ${Math.max(1, Math.round(f.size / 1024))} KB`; $('#p-drop', m.el).classList.add('on'); } catch (e) { toast(e.message, true); }
     };
-    drawActs();
-    $('#p-add', m.el).onclick = () => { acts.push({ phase: '', minutes: 10, teacher: '', student: '' }); drawActs(); };
-    const read = () => ({ course_id: $('#p-c', m.el).value, title: $('#p-t', m.el).value, date: $('#p-d', m.el).value, week: $('#p-w', m.el).value, duration: $('#p-du', m.el).value,
-      objectives: $('#p-o', m.el).value, coverage: $('#p-cv', m.el).value, activities: acts, assessment: $('#p-as', m.el).value, resources: $('#p-r', m.el).value,
-      differentiation: $('#p-df', m.el).value, reflection: $('#p-rf', m.el).value, status: $('[name=p-s]:checked', m.el).value });
-    $('#p-ok', m.el).onclick = (e) => busy(e.target, async () => { const r = await api('saveLessonPlan', { plan: Object.assign({ id: plan.id }, read()) }); upsert('lessonPlans', r); m.close(); App.render(); toast(t('saved')); });
+    $('#p-f', m.el).onchange = (e) => pick(e.target.files[0]);
+    const dz = $('#p-drop', m.el);
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add('over'); };
+    dz.ondragleave = () => dz.classList.remove('over');
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove('over'); pick(e.dataTransfer.files[0]); };
+    $('#p-ok', m.el).onclick = (e) => busy(e.target, async () => {
+      if (isNew && !file) throw new Error(L('Pilih file PDF dulu.', 'Choose a PDF file first.'));
+      const r = await api('saveLessonPlan', { plan: { id: plan.id, course_id: $('#p-c', m.el).value, date: $('#p-d', m.el).value, title: $('#p-t', m.el).value, subtopic: $('#p-s', m.el).value }, file });
+      upsert('lessonPlans', r); App.LS.set('lpc_last', r.course_id); m.close(); App.render(); toast(t('saved'));
+    });
     const x = $('#p-x', m.el);
     if (x) x.onclick = async () => { if (!(await confirmBox(t('confirmDelete')))) return; await api('deleteLessonPlan', { id: plan.id }); drop('lessonPlans', (y) => y.id === plan.id); m.close(); App.render(); };
-    const dup = $('#p-dup', m.el);
-    if (dup) dup.onclick = () => { const data = read(); m.close(); planForm(null, Object.assign(data, { title: data.title + L(' (salinan)', ' (copy)'), status: 'draft', reflection: '' })); };
-  }
-
-  function printPlan(p) {
-    const c = D().byId[p.course_id] || {};
-    const w = window.open('', '_blank');
-    const sec = (h, v) => (v ? `<h3>${esc(h)}</h3><div class="pre">${linkify(v)}</div>` : '');
-    w.document.write(`<title>${esc(p.title)}</title><style>body{font-family:Inter,Arial,sans-serif;font-size:12pt;margin:2cm;color:#1d2433}h1{font-size:18pt;margin:0}h3{font-size:12pt;margin:16px 0 4px;color:#734dc1}.pre{white-space:pre-wrap}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;vertical-align:top;text-align:left}th{background:#f3eefe}.meta td{border:0;padding:2px 8px 2px 0}</style>
-      <h1>${L('Rencana Pembelajaran', 'Lesson Plan')}: ${esc(p.title)}</h1>
-      <table class="meta"><tr><td>${L('Mata pelajaran', 'Subject')}</td><td>: ${esc(c.subject || '')}</td><td>${L('Kelas', 'Class')}</td><td>: ${esc(c.classes || '')}</td></tr>
-      <tr><td>${t('date')}</td><td>: ${esc(fmtDate(p.date))}</td><td>${L('Alokasi waktu', 'Duration')}</td><td>: ${esc(p.duration || '')}</td></tr><tr><td>${L('Guru', 'Teacher')}</td><td>: ${esc(S.user.name)}</td><td>${L('Minggu', 'Week')}</td><td>: ${esc(p.week || '')}</td></tr></table>
-      <h3>Objectives and Coverage</h3><table><tr><th>Objectives</th><th>Coverage</th></tr><tr><td class="pre">${esc(p.objectives || '')}</td><td class="pre">${esc(p.coverage || '')}</td></tr></table>
-      <h3>${L('Langkah pembelajaran', 'Lesson steps')}</h3><table><tr><th>${L('Tahap', 'Phase')}</th><th>${L('Menit', 'Min')}</th><th>${L('Kegiatan guru', 'Teacher')}</th><th>${L('Kegiatan siswa', 'Students')}</th></tr>
-      ${(p.activities || []).map((a) => `<tr><td>${esc(a.phase)}</td><td>${esc(a.minutes)}</td><td class="pre">${esc(a.teacher)}</td><td class="pre">${esc(a.student)}</td></tr>`).join('')}</table>
-      ${sec(L('Asesmen', 'Assessment'), p.assessment)}${sec(L('Media & sumber belajar', 'Resources'), p.resources)}${sec(L('Diferensiasi', 'Differentiation'), p.differentiation)}${sec(L('Refleksi', 'Reflection'), p.reflection)}`);
-    w.document.close(); w.print();
   }
 
   function lessonPlans() {
     if (!isT()) { location.hash = '#/academics'; return; }
-    const cs = myCourses('course');
+    const cs = myCourses('all');
     const f = App.LS.get('lpc', '');
-    const list = (D().lessonPlans || []).filter((p) => !f || p.course_id === f).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    Teacher.shell(`<div class="hero"><h1>${L('Rencana Pembelajaran', 'Lesson Plans')}</h1><div class="row"><select id="lpc" style="width:auto"><option value="">${L('Semua kelas', 'All courses')}</option>${cs.map((c) => `<option value="${c.id}" ${c.id === f ? 'selected' : ''}>${esc(cname(c))}</option>`).join('')}</select><span class="muted">${list.length} ${L('rencana', 'plans')}</span><span class="grow"></span><button class="pri" id="np">${icon('plus')}${L('Rencana baru', 'New plan')}</button></div></div>
-      <div class="tbl"><table><thead><tr><th>${t('date')}</th><th>${t('title')}</th><th>${t('courses')}</th><th>Objectives</th><th>${t('status')}</th><th></th></tr></thead><tbody>
-      ${list.map((p) => { const c = D().byId[p.course_id] || {}; return `<tr class="click" data-p="${p.id}"><td class="nowrap small">${fmtDate(p.date)}${p.week ? `<div class="muted">${L('Minggu', 'Week')} ${esc(p.week)}</div>` : ''}</td><td><b>${esc(p.title)}</b></td><td class="small">${esc(cname(c))}</td><td class="small" style="max-width:340px">${esc(String(p.objectives || '').slice(0, 140))}</td>
-        <td><span class="chip ${p.status === 'final' ? 'ok' : 'grey'}">${p.status === 'final' ? 'Final' : t('draft')}</span></td><td class="right"><button class="sm" data-pr="${p.id}">${t('print')}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="empty">${L('Belum ada rencana pembelajaran.', 'No lesson plans yet.')}</td></tr>`}</tbody></table></div>`, 'lessonplans');
+    const q = App.LS.get('lpq', '');
+    const list = (D().lessonPlans || []).filter((p) => (!f || p.course_id === f) && (!q || (p.title + ' ' + (p.subtopic || '')).toLowerCase().includes(q.toLowerCase())))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    Teacher.shell(`<div class="hero"><h1>${L('Rencana Pembelajaran', 'Lesson Plans')}</h1><div class="row"><select id="lpc" style="width:auto"><option value="">${L('Semua kelas', 'All classes')}</option>${cs.map((c) => `<option value="${c.id}" ${c.id === f ? 'selected' : ''}>${esc(cname(c))}</option>`).join('')}</select>
+        <input id="lpq" value="${esc(q)}" placeholder="${L('Cari topik…', 'Search topic…')}" style="width:200px"><span class="muted">${list.length} ${L('file', 'files')}</span><span class="grow"></span><button class="pri" id="np">${icon('upload')}${L('Unggah PDF', 'Upload PDF')}</button></div></div>
+      <div class="tbl"><table><thead><tr><th>${t('date')}</th><th>${L('Kelas', 'Class')}</th><th>${L('Topik', 'Topic')}</th><th>${L('Sub topik', 'Subtopic')}</th><th>PDF</th><th></th></tr></thead><tbody>
+      ${list.map((p) => { const c = D().byId[p.course_id] || {}; return `<tr><td class="nowrap">${fmtDate(p.date)}</td><td class="small">${esc(cname(c))}</td><td><b>${esc(p.title)}</b></td><td class="small">${esc(p.subtopic || '')}</td>
+        <td>${p.file ? `<a class="btn sm" href="${esc(p.file.url)}" target="_blank" rel="noopener">${icon('file')}${L('Buka', 'Open')}</a>` : '<span class="chip warn">–</span>'}</td><td class="right"><button class="sm" data-p="${p.id}">${t('edit')}</button></td></tr>`; }).join('') || `<tr><td colspan="6" class="empty">${L('Belum ada rencana pembelajaran. Klik "Unggah PDF".', 'No lesson plans yet. Click "Upload PDF".')}</td></tr>`}</tbody></table></div>`, 'lessonplans');
     $('#lpc').onchange = (e) => { App.LS.set('lpc', e.target.value); App.render(); };
-    $('#np').onclick = () => planForm(null, f ? { course_id: f } : null);
-    $$('tr[data-p]').forEach((r) => (r.onclick = (e) => { if (e.target.closest('[data-pr]')) return; planForm(D().byId[r.dataset.p]); }));
-    $$('[data-pr]').forEach((b) => (b.onclick = () => printPlan(D().byId[b.dataset.pr])));
+    $('#lpq').onchange = (e) => { App.LS.set('lpq', e.target.value.trim()); App.render(); };
+    $('#np').onclick = () => { const pc = f || App.LS.get('lpc_last', ''); planForm(null, pc && D().byId[pc] ? { course_id: pc } : null); };
+    $$('[data-p]').forEach((b) => (b.onclick = () => planForm(D().byId[b.dataset.p])));
   }
 
   /* ---------------- term reports ---------------- */
@@ -160,7 +141,7 @@
     $('#rpr').onclick = () => {
       const w = window.open('', '_blank');
       w.document.write(`<title>${esc(cname(c))}</title><style>body{font-family:Inter,Arial,sans-serif;margin:1.5cm;color:#1d2433}.p{page-break-after:always;border:1px solid #ddd;border-radius:12px;padding:24px;margin-bottom:20px}h2{margin:0;color:#734dc1}.big{font-size:32pt;font-weight:800}</style>` +
-        collect().map((r) => { const s = D().byId[r.student_id]; return `<div class="p"><div style="font-size:10pt;color:#666">${esc(App.CFG.SCHOOL || '')} · ${esc(termNow())}</div><h2>${esc(cname(c))}</h2><p><b>${esc(s.name)}</b> · ${esc(s['class'] || '')}</p>
+        collect().map((r) => { const s = D().byId[r.student_id]; return `<div class="p"><div style="font-size:10pt;color:#666">${esc(App.school() || '')} · ${esc(termNow())}</div><h2>${esc(cname(c))}</h2><p><b>${esc(s.name)}</b> · ${esc(s['class'] || '')}</p>
           <div class="big">${esc(r.mark || '')} ${r.grade ? `<span style="font-size:18pt">(${esc(r.grade)})</span>` : ''}</div><p style="white-space:pre-wrap">${esc(r.comment)}</p><p style="margin-top:30px;font-size:10pt">${esc(S.user.name)}</p></div>`; }).join(''));
       w.document.close(); w.print();
     };

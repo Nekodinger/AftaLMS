@@ -8,7 +8,7 @@
   function authPage(mode) {
     mode = mode || 'login';
     const noApi = !App.apiUrl();
-    const brand = `<div class="brandbig"><div class="logo">A</div><div class="n">${esc((App.CFG.APP_NAME || 'AftaLMS').toUpperCase())}</div><div class="s">${esc((App.CFG.SCHOOL || '').toUpperCase())}</div></div>`;
+    const brand = `<div class="brandbig"><div class="logo">A</div><div class="n">${esc((App.CFG.APP_NAME || 'AftaLMS').toUpperCase())}</div><div class="s">${esc((App.school() || '').toUpperCase())}</div></div>`;
     const lang = `<div class="row" style="margin-top:16px;justify-content:center"><button class="link small" data-l="id">Bahasa Indonesia</button><span class="muted">·</span><button class="link small" data-l="en">English</button></div>`;
     let body = '';
     if (mode === 'login') body = `
@@ -37,6 +37,7 @@
       <div class="center" style="margin-top:12px"><button class="link small" data-mode="login">← ${t('login')}</button></div>`;
     $('#app').innerHTML = `<div class="auth"><div class="card">${brand}${noApi ? `<div class="chip bad" style="display:block;text-align:center;margin-bottom:12px">${L('Server belum diatur di config.js', 'Server is not set in config.js')}</div>` : ''}${body}${lang}</div></div>`;
     App.bindEyes($('#app'));
+    if (!noApi && !authPage.info) { authPage.info = 1; api('info').then((r) => { if (r && r.school) { LS.set('school', r.school); const x = $('.brandbig .s'); if (x) x.textContent = r.school.toUpperCase(); } }).catch(() => {}); }
     $$('[data-l]').forEach((b) => (b.onclick = () => { App.setLang(b.dataset.l); authPage(mode); }));
     $$('[data-mode]').forEach((b) => (b.onclick = () => authPage(b.dataset.mode)));
     const done = async (r) => { LS.set('token', r.token); await App.load(); location.hash = '#/'; render(); };
@@ -88,7 +89,7 @@
     add('Menu', t('timetable'), '', '#/timetable');
     add('Menu', t('calendar'), '', '#/calendar');
     if (S.user.admin) add('Menu', t('students'), '', '#/students');
-    if (S.user.admin) add('Menu', t('admin'), '', '#/admin');
+    if (S.user.admin) { add('Menu', t('admin'), '', '#/admin'); add(t('admin'), L('Kelola kelas (arsip / hapus)', 'Manage courses (archive / delete)'), '', '#/admin/courses'); add(t('admin'), L('Nama sekolah', 'School name'), '', '#/admin/school'); }
     add('Menu', 'Chat', '', '#/chat');
     add('Menu', L('Kartu hijau & merah', 'Green & red cards'), '', '#/cards');
     add(L('Akademik', 'Academics'), L('Akademik', 'Academics'), '', '#/academics');
@@ -145,6 +146,8 @@
   on('/students', guard(() => (S.user.admin ? Teacher.studentsAdmin() : (location.hash = '#/'))));
   on('/students\\?q=(.*)', guard((q) => { if (!S.user.admin) return (location.hash = '#/'); Teacher.studentsAdmin(); const i = $('#q'); if (i) { i.value = q; i.dispatchEvent(new Event('input')); } }));
   on('/admin', guard(() => Admin.page()));
+  on('/admin/courses', guard(() => Admin.coursesPage()));
+  on('/admin/school', guard(() => Admin.schoolPage()));
   on('/courses', guard(() => Schedule.coursesPage()));
   on('/timetable', guard(() => Schedule.timetable()));
   on('/calendar', guard(() => Schedule.calendar()));

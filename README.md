@@ -65,13 +65,15 @@ Commit dan push. Vercel akan men-deploy ulang. Sebelum itu, URL juga bisa diisi 
 | Siswa | Roster, tambah/keluarkan, reset PIN, grup (dipakai di "Ditujukan ke") |
 | Course 360 | Status At risk/Watch/On track dari pita A (absen), C (nilai vs KKM), E (tugas tidak dikumpulkan); temuan; daftar tindak lanjut (siswa berisiko, kiriman belum dinilai, pesan belum dibalas >2 hari, jurnal kosong, pertemuan tanpa presensi, nilai belum terbit, bobot belum diatur); tabel siswa dengan detail per siswa; tabel penilaian; mengajar & topik terlemah; kelas paralel; aktivitas terbaru |
 | Header | Logo + nama sekolah, cari (Ctrl K), chip semester aktif (admin bisa ganti) + bahasa, ikon chat dengan jumlah belum dibaca, lonceng notifikasi, menu akun. Menu: Dashboard, Siswa (hanya admin), Kelas ▾, Akademik ▾, Kalender ▾, Kartu, Chat |
-| Rencana Pembelajaran | Per kelas: Objectives and Coverage ("I can…"), langkah kegiatan guru/siswa dengan menit, asesmen, sumber, diferensiasi, refleksi, draf/final, duplikat, cetak |
+| Dashboard | Timeline hari ini dari jadwal: jam mulai–selesai, pelajaran yang sedang berlangsung, presensi per pelajaran (hadir/total, T/S/I/A) dengan tombol Presensi dan Jurnal; siswa melihat status hadirnya sendiri. Aksi cepat Kartu hijau / Kartu merah |
+| Rencana Pembelajaran | Unggah PDF per kelas dengan tanggal, topik, dan sub topik; cari, ganti file, hapus |
 | Rapor (Term Reports) | Per kelas + semester: isi nilai dari prediksi gradebook, predikat A–E otomatis, saran komentar per siswa, simpan, terbitkan ke siswa, cetak per siswa |
 | Diploma Track | Admin menentukan syarat (target + satuan); guru/admin mencatat capaian dan bukti; siswa melihat progres |
 | Klub / Ekskul | Kelas jenis "club": stream, anggota, presensi, nilai (predikat + komentar lewat Rapor) |
 | Kartu hijau & merah | Kartu hijau = kebiasaan baik (reward), merah = kebiasaan buruk (konsekuensi), dengan poin, kategori siap pakai, beri ke banyak siswa sekaligus, papan poin (hijau − merah), riwayat per siswa; siswa melihat kartunya sendiri |
 | Chat | Chat kelas otomatis (anggota = roster), chat pribadi guru–siswa, grup buatan guru, mode pengumuman (hanya admin kirim), balas/kutip, reaksi emoji, edit (24 jam), hapus untuk semua, sematkan, info dibaca ✓/✓✓, foto + keterangan, file, pesan suara, seret-lepas/tempel gambar, @sebut nama, *tebal* _miring_ ~coret~, cari di chat, draf tersimpan, filter belum dibaca. Admin bisa mengizinkan chat pribadi antarsiswa (default mati) |
-| Admin | Persetujuan pendaftaran guru, daftar semua akun, ubah peran, admin, nonaktifkan, reset password |
+| Foto profil | Guru mengunggah foto dirinya (Pengaturan) dan foto siswa (klik foto di daftar siswa/roster); admin bisa untuk semua akun. Foto otomatis dipotong persegi 400 px |
+| Admin | Tab Akun / Kelas / Sekolah. Kelas: arsipkan, pulihkan, hapus permanen. Siswa: tambah, impor, hapus akun. Sekolah: ganti nama sekolah dan semester aktif. Lainnya: persetujuan pendaftaran guru, daftar semua akun, ubah peran, admin, nonaktifkan, reset password |
 | Ctrl+K | Cari menu, kelas (per tab), penilaian, dan siswa dari halaman mana pun |
 | Portal siswa | Daftar tugas, kumpul link/file/teks, batalkan pengumpulan, komentar privat, nilai terbit, presensi |
 

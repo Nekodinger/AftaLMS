@@ -183,6 +183,63 @@
     });
   }
 
+  /* ---------- green / red card icons ---------- */
+  const STAR = 'M12 7.1l1.45 2.95 3.25.47-2.35 2.29.55 3.24L12 14.52l-2.9 1.53.55-3.24-2.35-2.29 3.25-.47z';
+  function oneCard(type, rot, dx) {
+    const g = type === 'green';
+    return `<g transform="translate(${dx || 0} 0) rotate(${rot} 12 12)"><rect x="5.2" y="2.6" width="13.6" height="18.8" rx="2.6" class="${g ? 'kg' : 'kr'}"/><rect x="5.2" y="2.6" width="13.6" height="9" rx="2.6" fill="#fff" fill-opacity=".18"/>` +
+      (g ? `<path d="${STAR}" fill="#fff"/>` : '<rect x="11" y="6.6" width="2" height="6.6" rx="1" fill="#fff"/><circle cx="12" cy="16.1" r="1.25" fill="#fff"/>') + '</g>';
+  }
+  /** type: 'green' | 'red' | 'both' */
+  const cardIcon = (type, cls) => `<svg class="kc ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${type === 'both' ? oneCard('red', 14, 2.6) + oneCard('green', -10, -2.2) : oneCard(type, type === 'green' ? -8 : 8)}</svg>`;
+
+  /* ---------- profile photos ---------- */
+  const photoUrl = (id, px) => (id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${px || 160}` : '');
+  function av(u, cls, attrs) {
+    u = u || {};
+    const img = u.photo ? `<img src="${photoUrl(u.photo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+    return `<span class="avatar ${cls || ''}" ${attrs || ''}><span class="ini">${esc(initials(u.name))}</span>${img}</span>`;
+  }
+  /** Crop to a centred square and shrink to 400 px JPEG before upload. */
+  function squareJpeg(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        const n = Math.min(im.width, im.height), size = Math.min(400, n);
+        const cv = document.createElement('canvas'); cv.width = cv.height = size;
+        cv.getContext('2d').drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        resolve({ name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', data: cv.toDataURL('image/jpeg', 0.86).split(',')[1] });
+      };
+      im.onerror = () => reject(new Error(lang === 'id' ? 'Gambar tidak bisa dibaca.' : 'Cannot read the image.'));
+      im.src = url;
+    });
+  }
+  function photoForm(u, done) {
+    const L2 = (a, b) => (lang === 'id' ? a : b);
+    let file = null;
+    const m = modal(`<h2>${L2('Foto profil', 'Profile photo')}</h2><p class="muted small">${esc(u.name)}</p>
+      <div class="center" style="margin:14px 0"><div id="pv">${av(u, 'xl')}</div></div>
+      <label class="btn" style="width:100%;justify-content:center">${icon('upload')}${L2('Pilih foto…', 'Choose photo…')}<input type="file" id="pf" accept="image/*" hidden></label>
+      <p class="small muted">${L2('Foto dipotong persegi otomatis.', 'The photo is cropped to a square automatically.')}</p>
+      <div class="foot">${u.photo ? `<button class="danger" id="prm" style="margin-right:auto">${L2('Hapus foto', 'Remove photo')}</button>` : ''}<button data-close>${t('cancel')}</button><button class="pri" id="pok" disabled>${t('save')}</button></div>`);
+    $('#pf', m.el).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { file = await squareJpeg(f); $('#pv', m.el).innerHTML = `<span class="avatar xl"><img src="data:image/jpeg;base64,${file.data}"></span>`; $('#pok', m.el).disabled = false; } catch (err) { toast(err.message, true); }
+    };
+    const save = (body, btn) => busy(btn, async () => { const r = await api('setPhoto', Object.assign({ userId: u.id }, body)); m.close(); if (done) done(r); toast(t('saved')); });
+    $('#pok', m.el).onclick = (e) => save({ file }, e.target);
+    const rm = $('#prm', m.el); if (rm) rm.onclick = (e) => save({}, e.target);
+  }
+  /** Apply a changed photo everywhere it is cached, then redraw. */
+  function photoChanged(r) {
+    if (S.user && S.user.id === r.id) { S.user.photo = r.photo; S.data.me.photo = r.photo; }
+    ['students', 'teachers'].forEach((k) => (S.data[k] || []).forEach((x) => { if (x.id === r.id) x.photo = r.photo; }));
+    (S.adminUsers || []).forEach((x) => { if (x.id === r.id) x.photo = r.photo; });
+    render();
+  }
+
   /* ---------- toast + modal ---------- */
   function toast(msg, err) {
     const d = document.createElement('div');
@@ -227,8 +284,10 @@
     d.sub = {}; (d.submissions || []).forEach((s) => { d.sub[s.assessment_id + '|' + s.student_id] = s; });
     d.att = {}; (d.attendance || []).forEach((a) => { d.att[a.meeting_id + '|' + a.student_id] = a; });
   }
+  const school = () => (S.data && S.data.school) || LS.get('school', '') || CFG.SCHOOL || '';
   async function load() {
     S.data = await api('data');
+    if (S.data.school) LS.set('school', S.data.school);
     S.user = S.data.me;
     LS.set('user', S.user);
     index();
@@ -258,6 +317,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();

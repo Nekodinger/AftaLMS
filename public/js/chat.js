@@ -35,8 +35,9 @@
   };
   const listTime = (iso) => { if (!iso) return ''; const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? time(iso) : day(iso); };
   const thumb = (f) => (f && f.id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w480` : '');
-  const avatar = (name, cls) => `<span class="avatar ${cls || ''}">${esc(App.initials(name))}</span>`;
-  const chatIcon = (c) => (c.type === 'course' ? `<span class="avatar cgrp">${App.subjIcon(c.title)}</span>` : c.type === 'group' ? `<span class="avatar cgrp">${icon('users')}</span>` : avatar(c.title));
+  const avatar = (name, cls, photo) => App.av({ name, photo }, cls);
+  const uav = (id, cls) => App.av({ name: uname(id), photo: (C.users[id] || {}).photo }, cls);
+  const chatIcon = (c) => (c.type === 'course' ? `<span class="avatar cgrp">${App.subjIcon(c.title)}</span>` : c.type === 'group' ? `<span class="avatar cgrp">${icon('users')}</span>` : uav(c.peer));
   function fmtText(s) {
     let h = esc(s);
     h = h.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
@@ -90,7 +91,7 @@
     const people = q ? C.contacts.filter((u) => u.name.toLowerCase().includes(q) && !C.list.some((c) => c.type === 'dm' && c.peer === u.id)) : [];
     el.innerHTML = list.map((c) => `<a class="crow ${C.cur && C.cur.id === c.id ? 'on' : ''}" href="#/chat/${encodeURIComponent(c.id)}">${chatIcon(c)}<span class="grow cmid"><span class="row between"><b class="ell">${esc(c.title)}</b><span class="small ${c.unread ? 'unr' : 'muted'}">${listTime(c.last ? c.last.created_at : '')}</span></span>
         <span class="row between"><span class="small muted ell">${c.last ? (c.last.sender_id === me() ? (c.last.deleted ? '' : '✓ ') : c.type !== 'dm' ? esc(uname(c.last.sender_id).split(' ')[0]) + ': ' : '') + esc(c.last.deleted ? L('🚫 Pesan dihapus', '🚫 Message deleted') : c.last.text) : `<i>${c.type === 'course' ? L('Chat kelas', 'Class chat') : L('Belum ada pesan', 'No messages yet')}</i>`}</span>${c.unread ? `<span class="ubadge">${c.unread}</span>` : ''}${c.only_admins ? '<span class="small muted">📢</span>' : ''}</span></span></a>`).join('') +
-      (people.length ? `<div class="small muted" style="padding:10px 14px 4px">${L('Kontak', 'Contacts')}</div>` + people.map((u) => `<a class="crow" href="#/chat/u:${u.id}">${avatar(u.name)}<span class="grow cmid"><b>${esc(u.name)}</b><span class="small muted">${u.role === 'teacher' ? t('teacher') : esc(u['class'] || t('student'))}</span></span></a>`).join('') : '') ||
+      (people.length ? `<div class="small muted" style="padding:10px 14px 4px">${L('Kontak', 'Contacts')}</div>` + people.map((u) => `<a class="crow" href="#/chat/u:${u.id}">${avatar(u.name, '', u.photo)}<span class="grow cmid"><b>${esc(u.name)}</b><span class="small muted">${u.role === 'teacher' ? t('teacher') : esc(u['class'] || t('student'))}</span></span></a>`).join('') : '') ||
       `<div class="muted small" style="padding:16px">${L('Belum ada percakapan.', 'No conversations yet.')}</div>`;
   }
 
@@ -194,7 +195,7 @@
         if (m.text) body += `<div class="ctx">${fmtText(m.text)}</div>`;
       }
       html += `<div class="cmsg ${mine ? 'mine' : ''} ${first ? 'first' : ''} ${m.pinned ? 'pinned' : ''}" id="m_${m.id}" data-m="${m.id}">
-        ${grp && !mine && first ? `<div class="cfrom">${esc(uname(m.sender_id))}</div>` : ''}
+        ${grp && !mine && first ? `<div class="cfrom">${uav(m.sender_id, 'xs')}${esc(uname(m.sender_id))}</div>` : ''}
         <div class="bub">${rp ? `<div class="crq" data-jump="${rp.id}"><b>${esc(rp.sender_id === me() ? L('Kamu', 'You') : uname(rp.sender_id))}</b><span class="ell">${esc(preview(rp))}</span></div>` : ''}${body}
           <span class="cmeta">${m.pinned ? '📌 ' : ''}${m.edited_at && !m.deleted ? L('diedit', 'edited') + ' · ' : ''}${time(m.created_at)} ${tickHtml(m)}</span>
           ${m.deleted ? '' : `<button class="cmenu" data-mm="${m.id}" aria-label="menu">▾</button>`}</div>${rx}</div>`;
@@ -301,7 +302,7 @@
     const list = (C.cur.members || []).filter((id) => id !== me()).map((id) => ({ id, name: uname(id) })).filter((u) => u.name.toLowerCase().includes(q)).slice(0, 6);
     if (!list.length) { men.hidden = true; return; }
     men.hidden = false;
-    men.innerHTML = list.map((u) => `<button type="button" data-n="${esc(u.name)}">${avatar(u.name, 'sm')} ${esc(u.name)}</button>`).join('');
+    men.innerHTML = list.map((u) => `<button type="button" data-n="${esc(u.name)}">${uav(u.id, 'sm')} ${esc(u.name)}</button>`).join('');
     $$('button', men).forEach((b) => (b.onclick = () => {
       const nm = b.dataset.n.split(' ').slice(0, 2).join(' ');
       const start = ta.selectionStart - m[0].length;
@@ -397,12 +398,12 @@
   /* ---------------- new chat, groups, settings ---------------- */
   function pickPeople(title, multi, onOk, extraTop) {
     const chosen = new Set();
-    const m = modal(`<h2>${title}</h2>${extraTop || ''}<input id="pq" placeholder="${L('Cari nama atau kelas…', 'Search name or class…')}"><div class="pick" id="pl" style="margin-top:8px;max-height:46vh"></div>
+    const m = modal(`<h2>${title}</h2>${extraTop || ''}<input id="pq" placeholder="${L('Cari nama atau kelas…', 'Search name or class…')}"><div class="plist" id="pl" style="margin-top:8px;max-height:46vh"></div>
       ${multi ? `<div class="foot"><span class="small muted grow" id="pn"></span><button data-close>${t('cancel')}</button><button class="pri" id="pok">${t('save')}</button></div>` : ''}`, { wide: multi });
     const draw = () => {
       const q = $('#pq', m.el).value.toLowerCase();
       const ls = C.contacts.filter((u) => !q || (u.name + ' ' + (u['class'] || '')).toLowerCase().includes(q)).sort((a, b) => (a.role === b.role ? a.name.localeCompare(b.name) : a.role === 'teacher' ? -1 : 1));
-      $('#pl', m.el).innerHTML = ls.map((u) => `<label class="pk ${chosen.has(u.id) ? 'on' : ''}" data-u="${u.id}">${multi ? `<input type="checkbox" value="${u.id}" ${chosen.has(u.id) ? 'checked' : ''}>` : ''}${avatar(u.name, 'sm')}<span>${esc(u.name)}<br><span class="small muted">${u.role === 'teacher' ? t('teacher') : esc(u['class'] || t('student'))}</span></span></label>`).join('') || `<div class="small muted">${S.user.role === 'student' && !C.allowStudentDm ? L('Kamu bisa chat dengan guru di kelasmu.', 'You can chat with the teachers of your classes.') : t('noData')}</div>`;
+      $('#pl', m.el).innerHTML = ls.map((u) => `<label class="pk ${chosen.has(u.id) ? 'on' : ''}" data-u="${u.id}">${multi ? `<input type="checkbox" value="${u.id}" ${chosen.has(u.id) ? 'checked' : ''}>` : ''}${avatar(u.name, 'sm', u.photo)}<span>${esc(u.name)}<br><span class="small muted">${u.role === 'teacher' ? t('teacher') : esc(u['class'] || t('student'))}</span></span></label>`).join('') || `<div class="small muted">${S.user.role === 'student' && !C.allowStudentDm ? L('Kamu bisa chat dengan guru di kelasmu.', 'You can chat with the teachers of your classes.') : t('noData')}</div>`;
       if (multi) { $$('#pl input', m.el).forEach((x) => (x.onchange = () => { x.checked ? chosen.add(x.value) : chosen.delete(x.value); x.parentElement.classList.toggle('on', x.checked); $('#pn', m.el).textContent = `${chosen.size} ${L('dipilih', 'selected')}`; })); }
       else $$('[data-u]', m.el).forEach((x) => (x.onclick = () => { m.close(); onOk(x.dataset.u); }));
     };
@@ -424,7 +425,7 @@
       ${mod ? `<label class="check"><input type="checkbox" id="ia" ${c.only_admins ? 'checked' : ''}> 📢 ${L('Hanya admin yang bisa mengirim pesan', 'Only admins can send messages')}</label>` : ''}
       ${mod && c.type === 'group' ? `<div class="row" style="margin:10px 0"><input id="it" value="${esc(c.title)}" style="flex:1"><button class="sm" id="itok">${L('Ganti nama', 'Rename')}</button><button class="sm" id="iadd">${icon('plus')}${L('Tambah anggota', 'Add members')}</button></div>` : ''}
       ${C.pinned.length ? `<h3>📌 ${L('Disematkan', 'Pinned')}</h3>${C.pinned.map((p) => `<div class="small ell" style="padding:4px 0;cursor:pointer" data-j="${p.id}">${esc(preview(p))}</div>`).join('')}` : ''}
-      <h3>${mem.length} ${L('anggota', 'members')}</h3><div class="pick" style="max-height:40vh">${mem.map((id) => `<div class="pk">${avatar(uname(id), 'sm')}<span class="grow">${esc(uname(id))}${id === me() ? ` (${L('kamu', 'you')})` : ''}${(c.admins || []).includes(id) ? ` <span class="chip ok">admin</span>` : ''}</span>${mod && c.type === 'group' && id !== me() ? `<button class="sm link" data-rm="${id}">${L('Keluarkan', 'Remove')}</button>` : ''}${id !== me() ? `<a class="sm link" href="#/chat/u:${id}">${icon('chat')}</a>` : ''}</div>`).join('')}</div>
+      <h3>${mem.length} ${L('anggota', 'members')}</h3><div class="plist" style="max-height:40vh">${mem.map((id) => `<div class="pk">${uav(id, 'sm')}<span class="grow">${esc(uname(id))}${id === me() ? ` (${L('kamu', 'you')})` : ''}${(c.admins || []).includes(id) ? ` <span class="chip ok">admin</span>` : ''}</span>${mod && c.type === 'group' && id !== me() ? `<button class="sm link" data-rm="${id}">${L('Keluarkan', 'Remove')}</button>` : ''}${id !== me() ? `<a class="sm link" href="#/chat/u:${id}">${icon('chat')}</a>` : ''}</div>`).join('')}</div>
       <div class="foot">${c.type === 'group' ? `<button class="danger" id="ilv" style="margin-right:auto">${L('Keluar grup', 'Leave group')}</button>` : ''}<button data-close>OK</button></div>`);
     const upd = async (p) => { const r = await api('chatSettings', Object.assign({ chatId: c.id }, p)); Object.assign(C.cur, r, { title: r.title || c.title }); await loadList(); drawList(); m.close(); drawPane(); };
     const ia = $('#ia', m.el); if (ia) ia.onchange = () => busy(null, () => upd({ onlyAdmins: ia.checked }));

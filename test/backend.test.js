@@ -231,8 +231,13 @@ console.log('backend: all checks passed');
   const c = D.courses.find((x) => x.classes === '7 A');
   const rafa = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'rafa@mail.com');
   // lesson plan
-  const lp = call({ action: 'saveLessonPlan', token: O, plan: { course_id: c.id, title: 'Algoritma', date: '2027-07-20', objectives: 'Memahami algoritma', coverage: 'I can write an algorithm', activities: [{ phase: 'Pembuka', minutes: 10, teacher: 'Apersepsi', student: 'Menjawab' }] } });
-  assert.strictEqual(lp.activities[0].minutes, 10);
+  const pdf = { name: 'rpp.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.4').toString('base64') };
+  fail({ action: 'saveLessonPlan', token: O, plan: { course_id: c.id, title: 'Algoritma', date: '2027-07-20' } }); // PDF required
+  fail({ action: 'saveLessonPlan', token: O, plan: { course_id: c.id, title: 'Algoritma', date: '2027-07-20' }, file: { name: 'a.png', mime: 'image/png', data: 'eA==' } });
+  const lp = call({ action: 'saveLessonPlan', token: O, plan: { course_id: c.id, title: 'Algoritma', subtopic: 'Flowchart', date: '2027-07-20' }, file: pdf });
+  assert.ok(lp.file && lp.file.id && lp.subtopic === 'Flowchart');
+  const lp2 = call({ action: 'saveLessonPlan', token: O, plan: { id: lp.id, course_id: c.id, title: 'Algoritma 2', date: '2027-07-21' } });
+  assert.strictEqual(lp2.file.id, lp.file.id); // file kept on edit
   fail({ action: 'saveLessonPlan', token: Sari, plan: { course_id: c.id, title: 'x' } });
   // term reports: save, student cannot see until published
   const R = call({ action: 'saveTermReports', token: O, courseId: c.id, term: 'Semester 1 2027/2028', rows: [{ student_id: rafa.id, mark: '88,5', grade: 'A', comment: 'Bagus' }] });
@@ -345,4 +350,55 @@ console.log('backend: all checks passed');
   call({ action: 'chatLeave', token: st2.token, chatId: g.id });
   fail({ action: 'chatOpen', token: st2.token, chatId: g.id });
   console.log('backend v5 (chat): all checks passed');
+}
+
+// ---------------------------------------------------------------- v6
+{
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  rt.props.SCHEMA_VERSION = '5';
+  // school name: public info + admin only
+  assert.strictEqual(rt.post({ action: 'info' }).data.school, '');
+  fail({ action: 'setSchool', token: Sari, name: 'X' });
+  call({ action: 'setSchool', token: O, name: 'Sekolah Indonesia Kuala Lumpur' });
+  assert.strictEqual(rt.post({ action: 'info' }).data.school, 'Sekolah Indonesia Kuala Lumpur');
+  assert.strictEqual(call({ action: 'data', token: O }).school, 'Sekolah Indonesia Kuala Lumpur');
+  // photos
+  const users = call({ action: 'adminUsers', token: O });
+  const rafa = users.find((u) => u.email === 'rafa@mail.com');
+  const img = { name: 'p.jpg', mime: 'image/jpeg', data: Buffer.from('jpg').toString('base64') };
+  const RT = call({ action: 'adminResetPassword', token: O, id: rafa.id }).password;
+  const S = call({ action: 'login', username: 'rafa@mail.com', password: RT }).token;
+  fail({ action: 'setPhoto', token: S, file: img }); // students cannot upload
+  const ph = call({ action: 'setPhoto', token: Sari, userId: rafa.id, file: img });
+  assert.ok(ph.photo);
+  assert.strictEqual(call({ action: 'data', token: S }).me.photo, ph.photo);
+  fail({ action: 'setPhoto', token: Sari, userId: users.find((u) => u.email === 'afta.jadid18@gmail.com').id, file: img });
+  fail({ action: 'setPhoto', token: Sari, file: { name: 'x.pdf', mime: 'application/pdf', data: 'eA==' } });
+  assert.ok(call({ action: 'setPhoto', token: Sari, file: img }).photo);
+  assert.strictEqual(call({ action: 'setPhoto', token: Sari, userId: rafa.id }).photo, '');
+  // admin courses: archive, delete with cascade
+  fail({ action: 'adminCourses', token: Sari });
+  const ac = call({ action: 'adminCourses', token: O });
+  const c = ac.find((x) => x.classes === '7 A');
+  assert.ok(c.teacher_name && c.students >= 1);
+  call({ action: 'adminArchiveCourse', token: O, id: c.id, archived: true });
+  assert.strictEqual(call({ action: 'adminCourses', token: O }).find((x) => x.id === c.id).archived, true);
+  call({ action: 'adminArchiveCourse', token: O, id: c.id, archived: false });
+  call({ action: 'chatSend', token: O, chatId: 'course_' + c.id, text: 'x' });
+  const others = Object.fromEntries(call({ action: 'adminCourses', token: O }).filter((x) => x.id !== c.id).map((x) => [x.id, x.students]));
+  call({ action: 'adminDeleteCourse', token: O, id: c.id });
+  const after = call({ action: 'adminCourses', token: O });
+  assert.strictEqual(after.length, Object.keys(others).length);
+  after.forEach((x) => assert.strictEqual(x.students, others[x.id], 'other courses keep their enrollments'));
+  const D = call({ action: 'data', token: O });
+  assert.ok(!D.courses.some((x) => x.id === c.id));
+  assert.ok(!D.enrollments.some((e) => e.course_id === c.id) && !D.assessments.some((a) => a.course_id === c.id) && !D.lessonPlans.some((p) => p.course_id === c.id));
+  // delete student account
+  const sCount = call({ action: 'adminUsers', token: O }).length;
+  call({ action: 'adminDeleteUser', token: O, id: rafa.id });
+  assert.strictEqual(call({ action: 'adminUsers', token: O }).length, sCount - 1);
+  fail({ action: 'login', username: 'rafa@mail.com', password: RT });
+  fail({ action: 'adminDeleteUser', token: O, id: users.find((u) => u.email === 'afta.jadid18@gmail.com').id });
+  console.log('backend v6: all checks passed');
 }

@@ -58,23 +58,23 @@
       ['#/courses', 'book', t('courses'), active === 'courses' || (cur && cur.kind !== 'club'), 'm-courses'],
       ['#/academics', 'syllabus', L('Akademik', 'Academics'), isAcad, 'm-acad'],
       ['#/calendar', 'calendar', t('calendar'), active === 'calendar' || active === 'timetable', 'm-cal'],
-      ['#/cards', 'flag', L('Kartu', 'Cards'), active === 'cards'],
+      ['#/cards', App.cardIcon('both'), L('Kartu', 'Cards'), active === 'cards'],
       ['#/chat', 'chat', 'Chat', active === 'chat'],
       u.admin ? ['#/admin', 'shield', t('admin'), active === 'admin', '', pendingCount()] : null,
     ].filter(Boolean);
     const notes = notifications();
     app().innerHTML = `
       <header class="top">
-        <a class="brand" href="#/"><span class="logo">A</span><span class="bn">${esc(App.CFG.SCHOOL || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
+        <a class="brand" href="#/"><span class="logo">A</span><span class="bn">${esc(App.school() || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
         <div class="search" id="srch" role="button" tabindex="0">${icon('search')}<span>${t('searchMenu')}</span><span class="kbd">Ctrl K</span></div>
         <span class="sp"></span>
         <button class="tchip" id="term" title="${L('Semester aktif', 'Active term')}">${icon('calendar')}<span>${esc(D().activeTerm || L('Atur semester', 'Set term'))}</span> <span class="small">${App.lang().toUpperCase()}</span> ▾</button>
         <a class="tico" href="#/chat" title="Chat">${icon('chat')}<span class="nb" id="chatbadge" ${S.chatUnread ? '' : 'hidden'}>${S.chatUnread || ''}</span></a>
         <button class="tico" id="bell" title="${L('Notifikasi', 'Notifications')}">${icon('bell')}${notes.length ? `<span class="nb">${notes.length}</span>` : ''}</button>
-        <div class="avatar" id="av" title="${esc(u.name || '')}">${esc(initials(u.name))}</div>
+        ${App.av(u, 'me', `id="av" title="${esc(u.name || '')}"`)}
       </header>
       <nav class="menubar">
-        ${menu.map(([h, ic, l, on, id, n]) => `<a href="${h}" class="${on ? 'on' : ''}" ${id ? `id="${id}"` : ''}>${icon(ic)}${l}${id ? ' <span class="small muted">▾</span>' : ''}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
+        ${menu.map(([h, ic, l, on, id, n]) => `<a href="${h}" class="${on ? 'on' : ''}" ${id ? `id="${id}"` : ''}>${ic.startsWith('<') ? ic : icon(ic)}${l}${id ? ' <span class="small muted">▾</span>' : ''}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
       </nav>
       <main class="wrap" id="main">${inner}</main>`;
     $('#srch').onclick = () => App.palette();
@@ -235,16 +235,18 @@
     const d = new Date().toLocaleDateString(App.lang() === 'id' ? 'id-ID' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     shell(`<div class="hero"><div class="d">${d}</div><h1>${greet()}, ${esc(S.user.name)}</h1>
         <div class="row"><span class="chip">${t('teacher')}</span>${S.user.admin ? `<span class="chip ok">${t('admin')}</span>` : ''}<span class="muted">${active.length} ${t('courses').toLowerCase()} · ${toMarkAll} ${App.lang() === 'id' ? 'kiriman perlu dinilai' : 'submissions to mark'} · ${noJournal} ${App.lang() === 'id' ? 'jurnal kosong' : 'empty journals'}</span></div></div>
-      <div class="cols dash"><div><div class="card"><div class="ch"><span class="ic">${icon('book')}</span><h3>${t('myCourses')}</h3><span class="grow"></span><button class="pri sm" id="new">${icon('plus')}${t('newCourse')}</button></div>
+      <div class="cols dash"><div class="stack">${Schedule.todayCard()}<div class="card"><div class="ch"><span class="ic">${icon('book')}</span><h3>${t('myCourses')}</h3><span class="grow"></span><button class="pri sm" id="new">${icon('plus')}${t('newCourse')}</button></div>
         ${active.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${App.lang() === 'id' ? 'Belum ada kelas. Buat kelas pertama, lalu tambahkan siswa atau bagikan kode kelas.' : 'No courses yet. Create one, then add students or share the class code.'}</div>`}
         ${arch.length ? `<h3 style="margin-top:22px" class="muted">${t('archived')}</h3><div class="grid">${archCards}</div>` : ''}</div></div>
-      <div class="stack">${Schedule.todayCard()}${Schedule.agendaCard()}<div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
-        <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="${S.user.admin ? '#/students' : '#/courses'}"><span class="ic">${icon('users')}</span>${t('importStudents')}</a><a href="#/chat"><span class="ic">${icon('chat')}</span>Chat</a><a href="#/cards"><span class="ic">${icon('flag')}</span>${App.lang() === 'id' ? 'Kartu hijau/merah' : 'Green/red cards'}</a>
+      <div class="stack">${Schedule.agendaCard()}<div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
+        <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="${S.user.admin ? '#/students' : '#/courses'}"><span class="ic">${icon('users')}</span>${t('importStudents')}</a><button id="qag" class="qcard g"><span class="ic">${App.cardIcon('green')}</span>${App.lang() === 'id' ? 'Kartu hijau' : 'Green card'}</button><button id="qar" class="qcard r"><span class="ic">${App.cardIcon('red')}</span>${App.lang() === 'id' ? 'Kartu merah' : 'Red card'}</button><a href="#/chat"><span class="ic">${icon('chat')}</span>Chat</a>
         ${S.user.admin ? `<a href="#/admin"><span class="ic">${icon('shield')}</span>${t('admin')}${pend ? ` <span class="chip bad">${pend}</span>` : ''}</a>` : ''}<a href="#/settings"><span class="ic">${icon('settings')}</span>${t('settings')}</a></div></div>
         <div class="card"><div class="ch"><span class="ic">${icon('flag')}</span><h3>${App.lang() === 'id' ? 'Perlu ditindaklanjuti' : 'To follow up'}</h3></div>
         ${[pend ? `<a href="#/admin">${pend} ${App.lang() === 'id' ? 'pendaftaran guru menunggu persetujuan' : 'teacher sign-ups waiting for approval'}</a>` : '', toMarkAll ? `${toMarkAll} ${App.lang() === 'id' ? 'kiriman belum dinilai' : 'submissions not marked yet'}` : '', riskAll ? `${riskAll} ${App.lang() === 'id' ? 'siswa At risk (lihat Course 360)' : 'students at risk (see Course 360)'}` : '', noJournal ? `${noJournal} ${App.lang() === 'id' ? 'jurnal mengajar kosong' : 'empty teaching journals'}` : ''].filter(Boolean).map((x) => `<div style="margin-bottom:8px">• ${x}</div>`).join('') || `<p class="muted">${App.lang() === 'id' ? 'Semua beres.' : 'All clear.'}</p>`}</div></div></div>`, 'home');
     $('#new').onclick = () => courseForm();
     $('#qa1').onclick = () => courseForm();
+    $('#qag').onclick = () => Cards.giveForm('green');
+    $('#qar').onclick = () => Cards.giveForm('red');
     Schedule.bindToday();
   }
 
@@ -271,8 +273,11 @@
       <div class="field"><label>${t('name')}</label><input id="s-name" value="${esc(s.name || '')}"></div>
       <div class="f2"><div class="field"><label>${t('nis')}</label><input id="s-nis" value="${esc(s.nis || '')}"></div>
       <div class="field"><label>${t('cls')}</label><input id="s-cls" value="${esc(s['class'] || '')}"></div></div>
-      ${s.id ? `<label class="check"><input type="checkbox" id="s-act" ${s.active !== false ? 'checked' : ''}> ${App.lang() === 'id' ? 'Akun aktif' : 'Account active'}</label>` : ''}
-      <div class="foot"><button data-close>${t('cancel')}</button><button class="pri" id="s-save">${t('save')}</button></div>`);
+      ${s.id ? `<label class="check"><input type="checkbox" id="s-act" ${s.active !== false ? 'checked' : ''}> ${App.lang() === 'id' ? 'Akun aktif' : 'Account active'}</label>
+        <div class="row" style="margin-top:12px">${App.av(s, 'md')}<button type="button" id="s-ph">${icon('upload')}${App.lang() === 'id' ? 'Foto profil' : 'Profile photo'}</button></div>` : ''}
+      <div class="foot">${s.id && S.user.admin ? `<button class="danger" id="s-del" style="margin-right:auto">${App.lang() === 'id' ? 'Hapus akun' : 'Delete account'}</button>` : ''}<button data-close>${t('cancel')}</button><button class="pri" id="s-save">${t('save')}</button></div>`);
+    const ph = $('#s-ph', m.el); if (ph) ph.onclick = () => { m.close(); App.photoForm(s, App.photoChanged); };
+    const del = $('#s-del', m.el); if (del) del.onclick = () => { m.close(); deleteStudents([s.id]); };
     $('#s-save', m.el).onclick = (e) => busy(e.target, async () => {
       const act = $('#s-act', m.el);
       const r = await api('saveStudent', { courseId, student: { id: s.id, name: $('#s-name', m.el).value, nis: $('#s-nis', m.el).value, class: $('#s-cls', m.el).value, active: act ? act.checked : true } });
@@ -281,6 +286,17 @@
       m.close(); App.render();
       if (r.pin) credModal([{ name: r.student.name, class: r.student['class'], username: r.student.username, pin: r.pin }]);
     });
+  }
+
+  async function deleteStudents(ids) {
+    const id = App.lang() === 'id';
+    const names = ids.map((x) => (D().byId[x] || {}).name).filter(Boolean);
+    if (!(await confirmBox(id ? `Hapus permanen ${ids.length} akun siswa (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})? Nilai, kiriman, presensi, dan kartu mereka ikut terhapus dan tidak bisa dikembalikan.` : `Permanently delete ${ids.length} student account(s) (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})? Their marks, submissions, attendance and cards are deleted too and cannot be restored.`))) return;
+    let n = 0;
+    for (const x of ids) {
+      try { await api('adminDeleteUser', { id: x }); n++; drop('students', (y) => y.id === x); drop('enrollments', (y) => y.student_id === x); if (S.adminUsers) S.adminUsers = S.adminUsers.filter((y) => y.id !== x); } catch (e) { toast(e.message, true); }
+    }
+    App.render(); toast(`${n} ${id ? 'akun dihapus' : 'accounts deleted'}`);
   }
 
   function importForm(courseId) {
@@ -304,8 +320,10 @@
     shell(`<div class="row between"><h1>${t('students')} <span class="muted">(${list.length})</span></h1>
       <div class="row"><input id="q" placeholder="${t('search')}" style="width:200px"><button id="imp">${t('importStudents')}</button><button class="pri" id="add">+ ${t('addStudent')}</button></div></div>
       <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')} / ${t('email')}</th><th>${t('courses')}</th><th></th></tr></thead>
-      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username + ' ' + (s.email || '')).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td>${esc(s.name)} ${s.active === false ? '<span class="chip grey">off</span>' : ''}</td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td class="small">${esc(s.email || s.username)}</td><td class="small">${courseOf(s.id)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
-      <div class="row" style="margin-top:10px"><button id="reset">${t('resetPin')}</button><span class="muted small">${App.lang() === 'id' ? 'Centang siswa, lalu reset PIN untuk mencetak ulang akun.' : 'Tick students, then reset PIN to print their accounts again.'}</span></div>`, 'students');
+      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username + ' ' + (s.email || '')).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td><span class="row" style="flex-wrap:nowrap">${App.av(s, 'sm click', `data-ph="${s.id}" title="${App.lang() === 'id' ? 'Ganti foto' : 'Change photo'}"`)}<span>${esc(s.name)} ${s.active === false ? '<span class="chip grey">off</span>' : ''}</span></span></td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td class="small">${esc(s.email || s.username)}</td><td class="small">${courseOf(s.id)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
+      <div class="row" style="margin-top:10px"><button id="reset">${t('resetPin')}</button><button class="danger" id="delst">${icon('trash')}${App.lang() === 'id' ? 'Hapus yang dicentang' : 'Delete selected'}</button><span class="muted small">${App.lang() === 'id' ? 'Centang siswa, lalu reset PIN untuk mencetak ulang akun, atau hapus akunnya. Klik foto untuk menggantinya.' : 'Tick students, then reset PIN to print their accounts again, or delete them. Click a photo to change it.'}</span></div>`, 'students');
+    $('#delst').onclick = () => { const ids = $$('.pick:checked').map((c) => c.value); if (!ids.length) return toast(App.lang() === 'id' ? 'Pilih siswa dulu.' : 'Select students first.', true); deleteStudents(ids); };
+    $$('[data-ph]').forEach((b) => (b.onclick = () => App.photoForm(D().byId[b.dataset.ph], App.photoChanged)));
     $('#add').onclick = () => studentForm();
     $('#imp').onclick = () => importForm();
     $('#q').oninput = (e) => { const q = e.target.value.toLowerCase(); $$('tbody tr[data-q]').forEach((r) => { r.hidden = !r.dataset.q.includes(q); }); };
@@ -324,9 +342,10 @@
       <div class="card"><h3>${t('language')}</h3><div class="row"><button data-l="id" class="${App.lang() === 'id' ? 'pri' : ''}">Bahasa Indonesia</button><button data-l="en" class="${App.lang() === 'en' ? 'pri' : ''}">English</button></div></div>
       <div class="card"><h3>${t('changePassword')}</h3><div class="field"><label>${t('oldPassword')}</label>${App.pwField('op', '', 'current-password')}</div>
         <div class="field"><label>${t('newPassword')}</label>${App.pwField('np', '', 'new-password')}</div><button class="pri" id="cpw">${t('save')}</button></div>
-      <div class="card"><h3>${App.lang() === 'id' ? 'Akun' : 'Account'}</h3><p>${esc(S.user.name)}</p><p class="small muted">${esc(S.user.email || S.user.username)}</p><span class="chip">${S.user.role === 'teacher' ? t('teacher') : t('student')}</span>${S.user.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>`, 'settings');
+      <div class="card"><h3>${App.lang() === 'id' ? 'Akun' : 'Account'}</h3><div class="row" style="margin-bottom:10px">${App.av(S.user, 'lg')}${S.user.role === 'teacher' ? `<button id="myph">${icon('upload')}${App.lang() === 'id' ? 'Ganti foto profil' : 'Change profile photo'}</button>` : `<span class="small muted">${App.lang() === 'id' ? 'Foto profil diunggah oleh guru.' : 'Your profile photo is uploaded by your teacher.'}</span>`}</div><p>${esc(S.user.name)}</p><p class="small muted">${esc(S.user.email || S.user.username)}</p><span class="chip">${S.user.role === 'teacher' ? t('teacher') : t('student')}</span>${S.user.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>`, 'settings');
     App.bindEyes(app());
     $$('[data-l]').forEach((b) => (b.onclick = () => { App.setLang(b.dataset.l); App.render(); }));
+    const myph = $('#myph'); if (myph) myph.onclick = () => App.photoForm(S.user, App.photoChanged);
     $('#cpw').onclick = (e) => busy(e.target, async () => { await api('changePassword', { old: $('#op').value, password: $('#np').value }); $('#op').value = $('#np').value = ''; toast(t('saved')); });
   }
 
@@ -510,7 +529,7 @@
         <div class="kpi"><div class="v">${st.marked}/${st.total}</div><div class="l">${t('marked')}</div></div><div class="kpi"><div class="v">${C.fmt(st.avg)}</div><div class="l">${t('average')}</div></div><div class="kpi"><div class="v">${st.unpub}</div><div class="l">${t('unpublished')}</div></div></div>
         <nav class="tabs"><a href="javascript:;" data-gt="works" class="${tab === 'works' ? 'on' : ''}">${t('worksTab')}</a><a href="javascript:;" data-gt="ins" class="${tab === 'ins' ? 'on' : ''}">${t('instructionsTab')}</a></nav></div>
         <div id="gview">${tab === 'ins' ? `<div class="card"><div class="pre">${linkify(a.instructions || '')}</div>${resList(a.resources)}</div>` :
-          `<div class="works">${studs.map((s) => { const sc = C.scoreOf(a.id, s.id); return `<div class="work" data-s="${s.id}"><div class="av">${esc(initials(s.name))}</div><div class="nm">${esc(s.name)}<div style="margin-top:6px">${subChip(a, s.id)}</div></div><div class="ft" style="color:${sc ? (sc.published ? 'var(--ok)' : 'var(--warn)') : 'var(--muted)'}">${sc ? `${esc(sc.score)}/${esc(a.max_score)} · ${sc.published ? t('published').toUpperCase() : t('unpublished').toUpperCase()}` : '–'}</div></div>`; }).join('')}</div>`}</div></div></div>`);
+          `<div class="works">${studs.map((s) => { const sc = C.scoreOf(a.id, s.id); return `<div class="work" data-s="${s.id}">${App.av(s, 'wav')}<div class="nm">${esc(s.name)}<div style="margin-top:6px">${subChip(a, s.id)}</div></div><div class="ft" style="color:${sc ? (sc.published ? 'var(--ok)' : 'var(--warn)') : 'var(--muted)'}">${sc ? `${esc(sc.score)}/${esc(a.max_score)} · ${sc.published ? t('published').toUpperCase() : t('unpublished').toUpperCase()}` : '–'}</div></div>`; }).join('')}</div>`}</div></div></div>`);
     bindJump('assessments');
     $('#ea').onclick = () => assessmentForm(cid, a);
     $$('[data-gt]').forEach((x) => (x.onclick = () => { App.LS.set('gtab', x.dataset.gt); App.render(); }));
@@ -618,12 +637,13 @@
     courseShell(c, 'students', `<div class="cols" style="grid-template-columns:1fr 300px"><div><div class="row between"><h2>${t('students')} <span class="muted">(${studs.length})</span></h2>
       <div class="row"><button id="rp">${t('resetPin')}</button><button class="pri" id="ad">+ ${t('addStudent')}</button></div></div>
       <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')}</th><th></th></tr></thead><tbody>
-      ${studs.map((s) => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td>${esc(s.name)}</td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td>${esc(s.username)}</td><td class="right"><button class="sm danger" data-rm="${s.id}">${t('remove')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noData')}</td></tr>`}</tbody></table></div></div>
+      ${studs.map((s) => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td><span class="row" style="flex-wrap:nowrap">${App.av(s, 'sm click', `data-ph="${s.id}" title="${App.lang() === 'id' ? 'Ganti foto' : 'Change photo'}"`)}${esc(s.name)}</span></td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td>${esc(s.username)}</td><td class="right"><button class="sm danger" data-rm="${s.id}">${t('remove')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noData')}</td></tr>`}</tbody></table></div></div>
       <div class="card"><div class="row between"><h3>${t('groups')}</h3><button class="sm" id="ng">+ ${t('newGroup')}</button></div>
       ${groups.map((g) => `<div style="margin-top:8px"><a href="javascript:;" data-g="${g.id}"><b>${esc(g.name)}</b></a><div class="small muted">${(g.members || []).map((id) => esc((D().byId[id] || {}).name || '')).join(', ')}</div></div>`).join('') || `<p class="muted small">${t('noData')}</p>`}</div></div>`);
     bindJump('students');
     $('#ad').onclick = () => enrollForm(cid);
     $('#ng').onclick = () => groupForm(cid);
+    $$('[data-ph]').forEach((b) => (b.onclick = () => App.photoForm(D().byId[b.dataset.ph], App.photoChanged)));
     $('#all').onchange = (e) => $$('.pick').forEach((x) => { x.checked = e.target.checked; });
     $$('[data-g]').forEach((b) => (b.onclick = () => groupForm(cid, D().byId[b.dataset.g])));
     $$('[data-rm]').forEach((b) => (b.onclick = async () => {
