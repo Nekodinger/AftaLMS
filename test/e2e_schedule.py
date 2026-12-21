@@ -27,9 +27,10 @@ with sync_playwright() as pw:
     # timetable: add a slot for today
     day = datetime.date.today().isoweekday()
     o.goto(BASE + '/#/timetable'); o.click('#add'); o.wait_for_selector('#s-c')
-    o.select_option('#s-d', str(min(day, 6))); o.fill('#s-p', '1-2'); o.fill('#s-s', '07:30'); o.fill('#s-e', '08:50'); o.fill('#s-r', 'Lab Komputer')
+    if min(day, 6) != 1: o.click(f'[data-d="{min(day, 6)}"]'); o.click('[data-d="1"]')
+    o.fill('.tp', '1-2'); o.fill('.ts', '07:30'); o.fill('.te', '08:50'); o.fill('#s-r', 'Lab Komputer')
     o.click('#s-ok'); o.wait_for_selector('.mback', state='detached')
-    o.click('#add'); o.select_option('#s-c', index=1); o.select_option('#s-d', '3'); o.fill('#s-p', '3-4'); o.fill('#s-s', '09:00'); o.fill('#s-e', '10:20'); o.click('#s-ok'); o.wait_for_selector('.mback', state='detached')
+    o.click('#add'); o.select_option('#s-c', index=1); o.click('[data-d="1"]'); o.click('[data-d="3"]'); o.fill('.tp', '3-4'); o.fill('.ts', '09:00'); o.fill('.te', '10:20'); o.click('#s-ok'); o.wait_for_selector('.mback', state='detached')
     check(o.locator('[data-sl]').count() == 2, 'two slots shown in the weekly grid')
     o.screenshot(path='shots/v3_timetable.png', full_page=True)
     o.goto(BASE + '/#/'); o.wait_for_selector('.hero')

@@ -201,18 +201,12 @@
   }
 
   /* ---------------- clubs ---------------- */
-  function clubForm() {
-    const m = modal(`<h2>${L('Klub / ekskul baru', 'New club')}</h2><div class="field"><label>${L('Nama klub', 'Club name')}</label><input id="k-n" placeholder="Robotics Club"></div>
-      <div class="f2"><div class="field"><label>${L('Peserta (tingkat)', 'Members (grades)')}</label><input id="k-c" placeholder="7-9"></div><div class="field"><label>${t('term')}</label><input id="k-t" value="${esc(D().activeTerm || '')}"></div></div>
-      <div class="foot"><button data-close>${t('cancel')}</button><button class="pri" id="k-ok">${t('save')}</button></div>`);
-    $('#k-ok', m.el).onclick = (e) => busy(e.target, async () => { const r = await api('saveCourse', { course: { subject: $('#k-n', m.el).value, classes: $('#k-c', m.el).value, term: $('#k-t', m.el).value, kind: 'club' } }); upsert('courses', r); m.close(); location.hash = `#/c/${r.id}/students`; });
-  }
   function clubs() {
     const list = myCourses('club');
-    Teacher.shell(`<div class="hero"><h1>${L('Klub / Ekskul', 'Clubs')}</h1><div class="row"><span class="muted">${list.length} ${L('klub', 'clubs')}</span><span class="grow"></span>${isT() ? `<button class="pri" id="nk">${icon('plus')}${L('Klub baru', 'New club')}</button>` : ''}</div></div>
-      ${list.length ? `<div class="grid">${list.map((c) => `<a class="card ccard" href="#/c/${c.id}/${isT() ? 'students' : 'stream'}"><div class="top2"><div class="ico">${subjIcon(c.subject)}</div><div><div class="s">${esc(c.subject)}</div><div class="muted small">${esc(c.classes || '')}${c.code ? ' · ' + icon('key') + ' ' + esc(c.code) : ''}</div></div></div>${isT() ? `<div class="small muted" style="margin-top:10px">${C.courseStudents(c.id).length} ${t('members').toLowerCase()}</div>` : `<div class="small muted" style="margin-top:10px">${esc(c.teacher_name || '')}</div>`}</a>`).join('')}</div>`
-        : `<div class="card empty">${isT() ? L('Belum ada klub. Buat klub, lalu tambahkan anggota atau bagikan kodenya.', 'No clubs yet. Create one, then add members or share its code.') : L('Kamu belum ikut klub. Minta kode klub ke pembina.', 'You are not in a club yet. Ask the coach for the club code.')}</div>`}`, 'clubs');
-    const nk = $('#nk'); if (nk) nk.onclick = clubForm;
+    Teacher.shell(`<div class="hero"><h1>${L('Klub / Ekskul', 'Clubs')}</h1><div class="row"><span class="muted">${list.length} ${L('klub', 'clubs')}</span><span class="grow"></span>${S.user.admin ? `<button class="pri" id="nk">${icon('plus')}${L('Klub baru', 'New club')}</button>` : ''}</div></div>
+      ${list.length ? `<div class="grid">${list.map((c) => `<a class="card ccard" href="#/c/${c.id}/${isT() ? 'students' : 'stream'}"><div class="top2"><div class="ico">${subjIcon(c.subject)}</div><div><div class="s">${esc(c.subject)}</div><div class="muted small">${esc(c.classes || '')}</div></div></div>${isT() ? `<div class="small muted" style="margin-top:10px">${C.courseStudents(c.id).length} ${t('members').toLowerCase()}</div>` : `<div class="small muted" style="margin-top:10px">${esc(c.teacher_name || '')}</div>`}</a>`).join('')}</div>`
+        : `<div class="card empty">${isT() ? (S.user.admin ? L('Belum ada klub. Buat klub, pilih pembinanya, lalu atur anggotanya.', 'No clubs yet. Create one, choose its coach, then set its members.') : L('Kamu belum menjadi pembina klub. Admin yang membuat klub dan menunjuk pembinanya.', 'You do not coach a club yet. The admin creates clubs and assigns coaches.')) : L('Kamu belum terdaftar di klub mana pun.', 'You are not in a club yet.')}</div>`}`, 'clubs');
+    const nk = $('#nk'); if (nk) nk.onclick = () => Teacher.courseForm(null, { kind: 'club', classes: '' });
   }
 
   window.Academics = { landing, lessonPlans, reports, studentReports, diploma, clubs, letter };

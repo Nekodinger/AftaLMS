@@ -133,24 +133,12 @@
       <div class="cbanner"><div class="ccardh"><div class="ico">${subjIcon(c.subject)}</div><div><div class="t">${esc(c.subject)}</div>
         <div class="m">${icon('book')} ${club ? (App.lang() === 'id' ? 'Klub / Ekskul' : 'Club') : (App.lang() === 'id' ? 'Kelas' : 'Class')} ${esc(c.classes)}</div><div class="m">${icon('user')} ${esc(teacherName)}</div></div></div></div>
       <div class="chead"><nav class="tabs">${tabs.map(([k, l, ic]) => `<a href="#/c/${c.id}/${k}" class="${tab === k ? 'on' : ''}">${icon(ic)}${t(l)}</a>`).join('')}</nav>
-        <div class="tools noprint">${teacher && c.code ? `<span class="codebox" id="ccode" title="${t('classCode')}">${icon('key')}${esc(c.code)}</span>` : ''}${teacher && !c.code ? `<button class="sm" id="mkcode">${icon('key')}${t('classCode')}</button>` : ''}
-        ${teacher ? `<select id="jump">${D().courses.filter((x) => !x.archived).map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.subject)} · ${esc(x.classes)}</option>`).join('')}</select>` : ''}</div></div>
+        <div class="tools noprint">${teacher ? `<select id="jump">${D().courses.filter((x) => !x.archived).map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.subject)} · ${esc(x.classes)}</option>`).join('')}</select>` : ''}</div></div>
       <div id="cbody">${inner || ''}</div>`, c.id);
   }
   function bindJump(tab) {
     const j = $('#jump');
     if (j) j.onchange = () => { location.hash = `#/c/${j.value}/${tab}`; };
-    const cc = $('#ccode');
-    if (cc) cc.onclick = () => {
-      const c = D().byId[(location.hash.match(/#\/c\/([^/]+)/) || [])[1]];
-      const m = modal(`<h2>${t('classCode')}</h2><p class="muted">${App.lang() === 'id' ? 'Siswa yang mendaftar sendiri dengan email bisa bergabung ke kelas ini dengan kode berikut:' : 'Students who register with their email can join this class with this code:'}</p>
-        <div style="font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;color:var(--pri-d);margin:16px 0">${esc(c.code)}</div>
-        <div class="foot"><button id="nc">${icon('refresh')}${App.lang() === 'id' ? 'Buat kode baru' : 'New code'}</button><button id="cp">${icon('copy')}Copy</button><button class="pri" data-close>${t('close')}</button></div>`);
-      $('#cp', m.el).onclick = () => { navigator.clipboard.writeText(c.code); toast('Copied'); };
-      $('#nc', m.el).onclick = (e) => busy(e.target, async () => { const r = await api('courseCode', { courseId: c.id }); upsert('courses', r); m.close(); App.render(); });
-    };
-    const mk = $('#mkcode');
-    if (mk) mk.onclick = (e) => busy(e.target, async () => { const id = (location.hash.match(/#\/c\/([^/]+)/) || [])[1]; const r = await api('courseCode', { courseId: id }); upsert('courses', r); App.render(); });
   }
 
   function getCourse(id) {
@@ -197,22 +185,68 @@
     <div class="row"><button type="button" class="sm addlink">+ ${t('addLink')}</button><label class="btn sm" style="margin:0;font-weight:400">+ ${t('addFile')}<input type="file" class="addfile" multiple hidden></label></div></div>`;
 
   /* ---------------- home ---------------- */
-  function courseForm(c) {
-    c = c || { kkm: 75, lessons_per_week: 2 };
-    const m = modal(`<h2>${c.id ? t('edit') : t('newCourse')}</h2>
-      <div class="f2"><div class="field"><label>${t('subject')}</label><input id="f-sub" value="${esc(c.subject || '')}" placeholder="Informatika"></div>
-      <div class="field"><label>${t('classes')}</label><input id="f-cls" value="${esc(c.classes || '')}" placeholder="10 A"></div></div>
-      <div class="f3"><div class="field"><label>${t('grade')}</label><input id="f-grade" value="${esc(c.grade || '')}" placeholder="10"></div>
+  function courseForm(c, preset) {
+    const admin = !!S.user.admin;
+    const L2 = (a, b) => (App.lang() === 'id' ? a : b);
+    c = c || Object.assign({ kkm: 75, lessons_per_week: 2, teacher_id: S.user.id, kind: 'course', term: D().activeTerm || '' }, preset || {});
+    if (!c.id && !admin) return toast(L2('Kelas dibuat oleh admin.', 'Courses are created by the admin.'), true);
+    const teachers = (D().teachers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const m = modal(`<h2>${c.id ? t('edit') : (c.kind === 'club' ? L2('Klub baru', 'New club') : t('newCourse'))}</h2>
+      <div class="f2"><div class="field"><label>${c.kind === 'club' ? L2('Nama klub', 'Club name') : t('subject')}</label><input id="f-sub" value="${esc(c.subject || '')}" placeholder="${c.kind === 'club' ? 'Robotics Club' : 'Informatika'}"></div>
+      <div class="field"><label>${t('classes')}</label><input id="f-cls" value="${esc(c.classes || '')}" placeholder="7 A"></div></div>
+      ${admin ? `<div class="f2"><div class="field"><label>${L2('Guru pengampu', 'Teacher')}</label><select id="f-tch">${teachers.map((x) => `<option value="${x.id}" ${x.id === c.teacher_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+        <div class="field"><label>${L2('Jenis', 'Type')}</label><select id="f-kind"><option value="course">${L2('Mata pelajaran', 'Subject course')}</option><option value="club" ${c.kind === 'club' ? 'selected' : ''}>${L2('Klub / ekskul', 'Club')}</option></select></div></div>` : ''}
+      <div class="f3"><div class="field"><label>${t('grade')}</label><input id="f-grade" value="${esc(c.grade || '')}" placeholder="7"></div>
       <div class="field"><label>${t('kkm')}</label><input id="f-kkm" type="number" value="${esc(c.kkm)}"></div>
       <div class="field"><label>${t('lpw')}</label><input id="f-lpw" type="number" value="${esc(c.lessons_per_week)}"></div></div>
       <div class="field"><label>${t('term')}</label><input id="f-term" value="${esc(c.term || '')}" placeholder="Semester 1 2027/2028"></div>
-      <div class="foot">${c.id ? `<button id="f-arch" class="danger" style="margin-right:auto">${c.archived ? '↺' : t('archive')}</button>` : ''}<button data-close>${t('cancel')}</button><button class="pri" id="f-save">${t('save')}</button></div>`);
+      ${admin && !c.id ? App.sw('id="f-enr" checked', true, L2('Langsung masukkan semua siswa dengan kelas yang sama (mis. semua siswa 7 A)', 'Add every student of the same class right away (e.g. all of 7 A)')) : ''}
+      <div class="foot"><button data-close>${t('cancel')}</button><button class="pri" id="f-save">${t('save')}</button></div>`);
     $('#f-save', m.el).onclick = (e) => busy(e.target, async () => {
-      const r = await api('saveCourse', { course: { id: c.id, subject: $('#f-sub', m.el).value, classes: $('#f-cls', m.el).value, grade: $('#f-grade', m.el).value, kkm: $('#f-kkm', m.el).value, lessons_per_week: $('#f-lpw', m.el).value, term: $('#f-term', m.el).value } });
-      upsert('courses', r); m.close(); App.render();
+      const body = { course: { id: c.id, subject: $('#f-sub', m.el).value, classes: $('#f-cls', m.el).value, grade: $('#f-grade', m.el).value, kkm: $('#f-kkm', m.el).value, lessons_per_week: $('#f-lpw', m.el).value, term: $('#f-term', m.el).value } };
+      if (admin) { body.course.teacher_id = $('#f-tch', m.el).value; body.course.kind = $('#f-kind', m.el).value; body.enrollClass = !c.id && $('#f-enr', m.el).checked; }
+      await api('saveCourse', body);
+      m.close(); await App.load(); App.render(); toast(t('saved'));
     });
-    const ar = $('#f-arch', m.el);
-    if (ar) ar.onclick = (e) => busy(e.target, async () => { const r = await api('deleteCourse', { id: c.id, archived: !c.archived }); upsert('courses', r); m.close(); location.hash = '#/'; App.render(); });
+  }
+
+  /** Toggle every student in or out of a course; each switch saves at once. */
+  function membersForm(course, enrolled, after) {
+    const L2 = (a, b) => (App.lang() === 'id' ? a : b);
+    const on = new Set(enrolled);
+    const all = (D().students || []).filter((s) => s.active !== false || on.has(s.id)).sort((a, b) => String(a['class'] || '~').localeCompare(String(b['class'] || '~')) || a.name.localeCompare(b.name));
+    const groups = {};
+    all.forEach((s) => (groups[s['class'] || L2('Tanpa kelas', 'No class')] = groups[s['class'] || L2('Tanpa kelas', 'No class')] || []).push(s));
+    const same = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const mine = Object.keys(groups).sort((a, b) => (String(course.classes).split(/[,;]/).map(same).includes(same(a)) ? -1 : 0) - (String(course.classes).split(/[,;]/).map(same).includes(same(b)) ? -1 : 0) || a.localeCompare(b));
+    const m = modal(`<h2>${L2('Anggota kelas', 'Course members')}</h2><p class="muted">${esc(course.subject)} · ${esc(course.classes || '')} — <b id="mc">${on.size}</b> ${t('students').toLowerCase()}</p>
+      <div class="row" style="margin-bottom:10px"><input id="mq" placeholder="${t('search')}" style="flex:1">${App.sw('id="monly"', false, L2('Hanya yang masuk', 'Members only'))}<button id="nw">+ ${L2('Siswa baru', 'New student')}</button><button id="im">${t('importStudents')}</button></div>
+      <div class="mlist">${mine.map((g) => `<div class="mg" data-g="${esc(g)}"><div class="mgh"><b>${esc(g)}</b><span class="small muted">${groups[g].length}</span><span class="grow"></span>${App.sw(`data-all="${esc(g)}"`, groups[g].every((s) => on.has(s.id)), L2('Semua', 'All'), 'sm')}</div>
+        ${groups[g].map((s) => `<div class="mrow" data-q="${esc((s.name + ' ' + (s.nis || '') + ' ' + (s['class'] || '')).toLowerCase())}" data-s="${s.id}">${App.av(s, 'sm')}<span class="grow">${esc(s.name)} <span class="small muted">${esc(s.nis || '')}</span></span>${App.sw(`data-id="${s.id}"`, on.has(s.id))}</div>`).join('')}</div>`).join('') || `<p class="muted">${t('noData')}</p>`}</div>
+      <div class="foot"><span class="small muted grow">${L2('Setiap tombol langsung tersimpan.', 'Each switch saves immediately.')}</span><button class="pri" data-close>${L2('Selesai', 'Done')}</button></div>`, { wide: true });
+    let changed = false;
+    const count = () => { $('#mc', m.el).textContent = on.size; };
+    const filter = () => { const q = $('#mq', m.el).value.toLowerCase(), only = $('#monly', m.el).checked; $$('.mrow', m.el).forEach((r) => { r.hidden = (q && !r.dataset.q.includes(q)) || (only && !on.has(r.dataset.s)); }); $$('.mg', m.el).forEach((g) => { g.hidden = !$$('.mrow', g).some((r) => !r.hidden); }); };
+    $('#mq', m.el).oninput = filter; $('#monly', m.el).onchange = filter;
+    $('#nw', m.el).onclick = () => { m.close(); studentForm(null, course.id); };
+    $('#im', m.el).onclick = () => { m.close(); importForm(course.id); };
+    const syncAll = (g) => { const box = $(`[data-all="${CSS.escape(g)}"]`, m.el); if (box) box.checked = groups[g].every((s) => on.has(s.id)); };
+    const setMany = async (ids, val, inputs) => {
+      inputs.forEach((x) => { x.disabled = true; x.closest('.sw').classList.add('wait'); });
+      try {
+        if (val) await api('enroll', { courseId: course.id, studentIds: ids }); else await api('unenroll', { courseId: course.id, studentIds: ids });
+        ids.forEach((id) => (val ? on.add(id) : on.delete(id))); changed = true;
+      } catch (err) { toast(err.message, true); }
+      inputs.forEach((x) => { x.disabled = false; x.checked = on.has(x.dataset.id); x.closest('.sw').classList.remove('wait'); });
+      Object.keys(groups).forEach(syncAll); count();
+    };
+    $$('[data-id]', m.el).forEach((x) => (x.onchange = () => setMany([x.dataset.id], x.checked, [x])));
+    $$('[data-all]', m.el).forEach((x) => (x.onchange = () => {
+      const g = x.dataset.all; const ids = groups[g].map((s) => s.id).filter((id) => on.has(id) !== x.checked);
+      if (!ids.length) return;
+      setMany(ids, x.checked, ids.map((id) => $(`[data-id="${id}"]`, m.el)).concat([x]).filter(Boolean));
+    }));
+    $('[data-close]', m.el).addEventListener('click', async () => { if (changed) { await App.load(); if (after) after(); else App.render(); } });
   }
 
   function home() {
@@ -226,7 +260,7 @@
       const toMark = C.courseAssessments(c.id).reduce((m, a) => m + C.assignedStudents(a).filter((s) => C.subOf(a.id, s.id) && !C.scoreOf(a.id, s.id)).length, 0);
       if (!c.archived) { toMarkAll += toMark; riskAll += risk; noJournal += (D().meetings || []).filter((m) => m.course_id === c.id && !String(m.journal || '').trim()).length; }
       return `<a class="card ccard" href="#/c/${c.id}/stream"><div class="top2"><div class="ico">${subjIcon(c.subject)}</div><div><div class="s">${esc(c.subject)}</div><div class="muted small">${esc(c.classes)}${c.term ? ' · ' + esc(c.term) : ''}</div></div></div>
-        <div class="row small" style="margin-top:12px;color:var(--muted)">${studs.length} ${t('students').toLowerCase()} · ${C.courseAssessments(c.id).length} ${t('assessments').toLowerCase()}${c.code ? ` · ${icon('key')} ${esc(c.code)}` : ''}</div>
+        <div class="row small" style="margin-top:12px;color:var(--muted)">${studs.length} ${t('students').toLowerCase()} · ${C.courseAssessments(c.id).length} ${t('assessments').toLowerCase()}</div>
         <div class="row small" style="margin-top:8px">${risk ? `<span class="chip bad">${risk} at risk</span>` : ''}${watch ? `<span class="chip warn">${watch} watch</span>` : ''}${toMark ? `<span class="chip">${toMark} ${App.lang() === 'id' ? 'perlu dinilai' : 'to mark'}</span>` : ''}${!risk && !watch && !toMark ? '<span class="chip ok">OK</span>' : ''}</div></a>`;
     };
     const cards = active.map(card).join('');
@@ -243,8 +277,8 @@
         ${S.user.admin ? `<a href="#/admin"><span class="ic">${icon('shield')}</span>${t('admin')}${pend ? ` <span class="chip bad">${pend}</span>` : ''}</a>` : ''}<a href="#/settings"><span class="ic">${icon('settings')}</span>${t('settings')}</a></div></div>
         <div class="card"><div class="ch"><span class="ic">${icon('flag')}</span><h3>${App.lang() === 'id' ? 'Perlu ditindaklanjuti' : 'To follow up'}</h3></div>
         ${[pend ? `<a href="#/admin">${pend} ${App.lang() === 'id' ? 'pendaftaran guru menunggu persetujuan' : 'teacher sign-ups waiting for approval'}</a>` : '', toMarkAll ? `${toMarkAll} ${App.lang() === 'id' ? 'kiriman belum dinilai' : 'submissions not marked yet'}` : '', riskAll ? `${riskAll} ${App.lang() === 'id' ? 'siswa At risk (lihat Course 360)' : 'students at risk (see Course 360)'}` : '', noJournal ? `${noJournal} ${App.lang() === 'id' ? 'jurnal mengajar kosong' : 'empty teaching journals'}` : ''].filter(Boolean).map((x) => `<div style="margin-bottom:8px">• ${x}</div>`).join('') || `<p class="muted">${App.lang() === 'id' ? 'Semua beres.' : 'All clear.'}</p>`}</div></div></div>`, 'home');
-    $('#new').onclick = () => courseForm();
-    $('#qa1').onclick = () => courseForm();
+    const nb = $('#new'); if (nb) { if (S.user.admin) nb.onclick = () => courseForm(); else nb.remove(); }
+    const q1 = $('#qa1'); if (q1) { if (S.user.admin) q1.onclick = () => courseForm(); else q1.remove(); }
     $('#qag').onclick = () => Cards.giveForm('green');
     $('#qar').onclick = () => Cards.giveForm('red');
     Schedule.bindToday();
@@ -319,9 +353,15 @@
     const courseOf = (sid) => D().enrollments.filter((e) => e.student_id === sid).map((e) => D().byId[e.course_id]).filter(Boolean).map((c) => esc(c.classes)).filter((v, i, a) => a.indexOf(v) === i).join(', ');
     shell(`<div class="row between"><h1>${t('students')} <span class="muted">(${list.length})</span></h1>
       <div class="row"><input id="q" placeholder="${t('search')}" style="width:200px"><button id="imp">${t('importStudents')}</button><button class="pri" id="add">+ ${t('addStudent')}</button></div></div>
-      <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')} / ${t('email')}</th><th>${t('courses')}</th><th></th></tr></thead>
-      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username + ' ' + (s.email || '')).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td><span class="row" style="flex-wrap:nowrap">${App.av(s, 'sm click', `data-ph="${s.id}" title="${App.lang() === 'id' ? 'Ganti foto' : 'Change photo'}"`)}<span>${esc(s.name)} ${s.active === false ? '<span class="chip grey">off</span>' : ''}</span></span></td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td class="small">${esc(s.email || s.username)}</td><td class="small">${courseOf(s.id)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
+      <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')} / ${t('email')}</th><th>${t('courses')}</th><th>${App.lang() === 'id' ? 'Aktif' : 'Active'}</th><th></th></tr></thead>
+      <tbody>${list.map((s) => `<tr data-q="${esc((s.name + ' ' + s.nis + ' ' + s['class'] + ' ' + s.username + ' ' + (s.email || '')).toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"></td><td><span class="row" style="flex-wrap:nowrap">${App.av(s, 'sm click', `data-ph="${s.id}" title="${App.lang() === 'id' ? 'Ganti foto' : 'Change photo'}"`)}<span>${esc(s.name)}</span></span></td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td class="small">${esc(s.email || s.username)}</td><td class="small">${courseOf(s.id)}</td><td>${App.sw(`data-sact="${s.id}"`, s.active !== false)}</td><td class="right"><button class="sm" data-edit="${s.id}">${t('edit')}</button></td></tr>`).join('') || `<tr><td colspan="8" class="empty">${t('noData')}</td></tr>`}</tbody></table></div>
       <div class="row" style="margin-top:10px"><button id="reset">${t('resetPin')}</button><button class="danger" id="delst">${icon('trash')}${App.lang() === 'id' ? 'Hapus yang dicentang' : 'Delete selected'}</button><span class="muted small">${App.lang() === 'id' ? 'Centang siswa, lalu reset PIN untuk mencetak ulang akun, atau hapus akunnya. Klik foto untuk menggantinya.' : 'Tick students, then reset PIN to print their accounts again, or delete them. Click a photo to change it.'}</span></div>`, 'students');
+    $$('[data-sact]').forEach((b) => (b.onchange = async () => {
+      const sw = b.closest('.sw'); sw.classList.add('wait'); b.disabled = true;
+      try { await api('adminUpdateUser', { id: b.dataset.sact, active: b.checked }); D().byId[b.dataset.sact].active = b.checked; toast(b.checked ? (App.lang() === 'id' ? 'Akun aktif' : 'Account active') : (App.lang() === 'id' ? 'Akun dinonaktifkan' : 'Account deactivated')); }
+      catch (e) { b.checked = !b.checked; toast(e.message, true); }
+      sw.classList.remove('wait'); b.disabled = false;
+    }));
     $('#delst').onclick = () => { const ids = $$('.pick:checked').map((c) => c.value); if (!ids.length) return toast(App.lang() === 'id' ? 'Pilih siswa dulu.' : 'Select students first.', true); deleteStudents(ids); };
     $$('[data-ph]').forEach((b) => (b.onclick = () => App.photoForm(D().byId[b.dataset.ph], App.photoChanged)));
     $('#add').onclick = () => studentForm();
@@ -598,22 +638,7 @@
   }
 
   /* ---------------- course roster + groups ---------------- */
-  function enrollForm(cid) {
-    const inC = new Set(C.courseStudents(cid).map((s) => s.id));
-    const rest = D().students.filter((s) => !inC.has(s.id) && s.active !== false).sort(C.byName);
-    const m = modal(`<h2>${t('addStudent')}</h2><div class="row" style="margin-bottom:8px"><input id="eq" placeholder="${t('search')}"><button id="nw">+ ${App.lang() === 'id' ? 'Siswa baru' : 'New student'}</button><button id="im">${t('importStudents')}</button></div>
-      <div class="checks" style="max-height:340px">${rest.map((s) => `<label class="check" data-q="${esc((s.name + ' ' + s['class']).toLowerCase())}"><input type="checkbox" value="${s.id}"> ${esc(s.name)} <span class="muted small">${esc(s['class'] || '')}</span></label>`).join('') || `<p class="muted">${t('noData')}</p>`}</div>
-      <div class="foot"><button data-close>${t('cancel')}</button><button class="pri" id="go">${t('add')}</button></div>`);
-    $('#eq', m.el).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('[data-q]', m.el).forEach((l) => { l.hidden = !l.dataset.q.includes(q); }); };
-    $('#nw', m.el).onclick = () => { m.close(); studentForm(null, cid); };
-    $('#im', m.el).onclick = () => { m.close(); importForm(cid); };
-    $('#go', m.el).onclick = (e) => busy(e.target, async () => {
-      const ids = $$('input[type=checkbox]:checked', m.el).map((x) => x.value);
-      const r = await api('enroll', { courseId: cid, studentIds: ids });
-      r.enrollments.forEach((x) => upsert('enrollments', Object.assign({ id: 'tmp' + x.student_id }, x)));
-      m.close(); App.render();
-    });
-  }
+
 
   function groupForm(cid, g) {
     g = g || { course_id: cid, members: [] };
@@ -635,13 +660,13 @@
     const studs = C.courseStudents(cid);
     const groups = D().groups.filter((g) => g.course_id === cid);
     courseShell(c, 'students', `<div class="cols" style="grid-template-columns:1fr 300px"><div><div class="row between"><h2>${t('students')} <span class="muted">(${studs.length})</span></h2>
-      <div class="row"><button id="rp">${t('resetPin')}</button><button class="pri" id="ad">+ ${t('addStudent')}</button></div></div>
+      <div class="row"><button id="rp">${t('resetPin')}</button><button class="pri" id="ad">${icon('users')}${App.lang() === 'id' ? 'Atur siswa' : 'Manage students'}</button></div></div>
       <div class="tbl"><table><thead><tr><th><input type="checkbox" id="all"></th><th>${t('name')}</th><th>${t('nis')}</th><th>${t('cls')}</th><th>${t('username')}</th><th></th></tr></thead><tbody>
       ${studs.map((s) => `<tr><td><input type="checkbox" class="pick" value="${s.id}"></td><td><span class="row" style="flex-wrap:nowrap">${App.av(s, 'sm click', `data-ph="${s.id}" title="${App.lang() === 'id' ? 'Ganti foto' : 'Change photo'}"`)}${esc(s.name)}</span></td><td>${esc(s.nis)}</td><td>${esc(s['class'])}</td><td>${esc(s.username)}</td><td class="right"><button class="sm danger" data-rm="${s.id}">${t('remove')}</button></td></tr>`).join('') || `<tr><td colspan="6" class="empty">${t('noData')}</td></tr>`}</tbody></table></div></div>
       <div class="card"><div class="row between"><h3>${t('groups')}</h3><button class="sm" id="ng">+ ${t('newGroup')}</button></div>
       ${groups.map((g) => `<div style="margin-top:8px"><a href="javascript:;" data-g="${g.id}"><b>${esc(g.name)}</b></a><div class="small muted">${(g.members || []).map((id) => esc((D().byId[id] || {}).name || '')).join(', ')}</div></div>`).join('') || `<p class="muted small">${t('noData')}</p>`}</div></div>`);
     bindJump('students');
-    $('#ad').onclick = () => enrollForm(cid);
+    $('#ad').onclick = () => membersForm(D().byId[cid], C.courseStudents(cid).map((s) => s.id));
     $('#ng').onclick = () => groupForm(cid);
     $$('[data-ph]').forEach((b) => (b.onclick = () => App.photoForm(D().byId[b.dataset.ph], App.photoChanged)));
     $('#all').onchange = (e) => $$('.pick').forEach((x) => { x.checked = e.target.checked; });
@@ -658,5 +683,5 @@
     };
   }
 
-  window.Teacher = { dropdown, notifications, courseForm, pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
+  window.Teacher = { membersForm, dropdown, notifications, courseForm, pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
 })();

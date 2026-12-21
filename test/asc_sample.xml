@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<timetable ascttversion="2026.7.1" importtype="database" options="idprefix:SIKL" defaultexport="1">
+  <periods options="canadd,export:silent" columns="period,name,short,starttime,endtime">
+    <period name="1" short="1" period="1" starttime="7:30" endtime="8:10"/>
+    <period name="2" short="2" period="2" starttime="8:10" endtime="8:50"/>
+    <period name="3" short="3" period="3" starttime="9:05" endtime="9:45"/>
+    <period name="4" short="4" period="4" starttime="9:45" endtime="10:25"/>
+    <period name="5" short="5" period="5" starttime="10:40" endtime="11:20"/>
+  </periods>
+  <daysdefs options="canadd,canremove,canupdate,silent" columns="id,days,name,short">
+    <daysdef id="*1" name="Every day" short="X" days="10000,01000,00100,00010,00001"/>
+  </daysdefs>
+  <subjects options="canadd,export:silent" columns="id,name,short">
+    <subject id="*1" name="Informatika" short="INF"/>
+    <subject id="*2" name="Fisika" short="FIS"/>
+  </subjects>
+  <teachers options="canadd,export:silent" columns="id,firstname,lastname,name,short">
+    <teacher id="*1" firstname="Muhammad Afta" lastname="Jadid" name="Muhammad Afta Jadid" short="MAJ"/>
+    <teacher id="*2" firstname="" lastname="" name="Bu Sari" short="SR"/>
+  </teachers>
+  <classrooms options="canadd,export:silent" columns="id,name,short">
+    <classroom id="*1" name="Lab Komputer" short="LK"/>
+    <classroom id="*2" name="Lab IPA" short="LI"/>
+  </classrooms>
+  <classes options="canadd,export:silent" columns="id,name,short,classroomids,teacherid">
+    <class id="*1" name="7 A" short="7A"/>
+    <class id="*2" name="8 B" short="8B"/>
+  </classes>
+  <lessons options="canadd,export:silent" columns="id,classids,groupids,subjectid,periodspercard,periodsperweek,teacherids,classroomids">
+    <lesson id="*1" classids="*1" subjectid="*1" periodspercard="2" periodsperweek="4.0" teacherids="*1" classroomids="*1"/>
+    <lesson id="*2" classids="*2" subjectid="*2" periodspercard="1" periodsperweek="3.0" teacherids="*2" classroomids="*2"/>
+  </lessons>
+  <cards options="canadd,export:silent" columns="lessonid,period,days,weeks,classroomids">
+    <card lessonid="*1" period="1" days="10000" weeks="1" classroomids="*1"/>
+    <card lessonid="*1" period="3" days="00100" weeks="1" classroomids="*1"/>
+    <card lessonid="*2" period="4" days="01000" weeks="1" classroomids="*2"/>
+    <card lessonid="*2" period="5" days="01000" weeks="1" classroomids="*2"/>
+    <card lessonid="*2" period="2" days="00001" weeks="1" classroomids="*2"/>
+  </cards>
+</timetable>

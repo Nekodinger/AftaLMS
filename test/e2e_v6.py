@@ -38,10 +38,11 @@ with sync_playwright() as pw:
     check(o.locator('tbody tr[data-q]').count() == before + 1, 'admin adds a student')
     # enrol two students into 7 A via roster
     c7a = o.evaluate("App.S.data.courses.find(c => c.classes === '7 A').id")
-    o.goto(BASE + f'/#/c/{c7a}/students'); o.click('#ad'); o.wait_for_timeout(300)
-    boxes = o.locator('.modal input[type=checkbox]')
-    for i in range(min(3, boxes.count())): boxes.nth(i).check()
-    o.locator('.modal button.pri').last.click(); close_modal(o)
+    o.goto(BASE + f'/#/c/{c7a}/students'); o.click('#ad'); o.wait_for_selector('.mlist')
+    for i in range(3):
+        r = o.locator('.mrow').nth(i)
+        if not r.locator('input').is_checked(): r.locator('.sw').click(); o.wait_for_function('(el) => !el.classList.contains("wait")', arg=r.locator('.sw').element_handle())
+    o.click('.modal .foot [data-close]'); close_modal(o); o.wait_for_timeout(800)
     # photo for a student from the roster
     o.locator('[data-ph]').first.click(); o.wait_for_selector('#pf', state='attached'); o.set_input_files('#pf', jpg); o.wait_for_selector('#pok:not([disabled])'); o.click('#pok'); close_modal(o)
     check(o.locator('.avatar[data-ph] img').count() == 1, 'teacher uploads a student photo (shown in roster)')
@@ -56,7 +57,8 @@ with sync_playwright() as pw:
             if st.date() != now.date() or en.date() != now.date(): continue
             o.click('#add'); o.wait_for_selector('#s-c')
             o.select_option('#s-c', label=next(x for x in o.locator('#s-c option').all_inner_texts() if cls in x))
-            o.select_option('#s-d', str(day)); o.fill('#s-p', per); o.fill('#s-s', hm(st)); o.fill('#s-e', hm(en)); o.fill('#s-r', 'Lab'); o.click('#s-ok'); close_modal(o)
+            if day != 1: o.click(f'[data-d="{day}"]'); o.click('[data-d="1"]')
+            o.fill('.tp', per); o.fill('.ts', hm(st)); o.fill('.te', hm(en)); o.fill('#s-r', 'Lab'); o.click('#s-ok'); close_modal(o)
         o.goto(BASE + '/#/'); o.wait_for_selector('.tlcard')
         n = o.locator('.tli').count()
         if n:
@@ -79,7 +81,7 @@ with sync_playwright() as pw:
     check(o.locator('.menubar a[href="#/cards"] svg.kc').count() == 1, 'Cards menu uses the card icon')
     # admin courses: archive, restore, delete
     o.goto(BASE + '/#/admin/courses'); o.wait_for_selector('[data-ar]')
-    o.locator('tr:has-text("7 B") [data-ar]').click(); o.wait_for_timeout(800)
+    o.locator('tr:has-text("7 B") .sw').click(); o.wait_for_timeout(1200)
     o.select_option('#cf', 'arch'); o.wait_for_selector('tr:has-text("7 B")')
     check(o.locator('tr:has-text("7 B") .chip:has-text("Arsip")').count() == 1 or o.locator('tr:has-text("7 B")').count() == 1, 'course archived')
     o.screenshot(path='shots/v6_admin_courses.png', full_page=True)

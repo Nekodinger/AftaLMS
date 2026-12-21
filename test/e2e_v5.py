@@ -53,10 +53,8 @@ with sync_playwright() as pw:
     g.screenshot(path='shots/v5_reports.png', full_page=True)
 
     # clubs
-    g.goto(BASE + '/#/clubs'); g.click('#nk'); g.fill('#k-n', 'Robotics Club'); g.fill('#k-c', '10'); g.click('#k-ok'); g.wait_for_selector('.cbanner')
-    check('Klub' in g.inner_text('.cbanner') and g.locator('.tabs a').count() == 4, 'club page with 4 tabs (stream, members, attendance, score)')
-    g.goto(BASE + '/#/courses'); g.wait_for_selector('.hero')
-    check(g.locator('a.ccard:has-text("Robotics Club")').count() == 0, 'clubs kept out of the courses list')
+    g.goto(BASE + '/#/clubs'); g.wait_for_selector('.hero')
+    check(g.locator('#nk').count() == 0, 'only admins create clubs')
 
     # cards
     g.goto(BASE + '/#/cards'); g.click('#gg'); g.wait_for_selector('#g-s')

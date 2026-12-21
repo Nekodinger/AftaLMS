@@ -24,7 +24,7 @@ var TABLES = {
   Meetings: ['id', 'course_id', 'date', 'period', 'topic', 'journal', 'created_at'],
   Attendance: ['id', 'meeting_id', 'student_id', 'status', 'note'],
   Activity: ['id', 'course_id', 'text', 'created_at'],
-  Timetable: ['id', 'course_id', 'day', 'period', 'start', 'end', 'room', 'created_at'],
+  Timetable: ['id', 'course_id', 'day', 'period', 'start', 'end', 'room', 'group', 'created_at'],
   Calendar: ['id', 'title', 'start', 'end', 'type', 'note', 'template', 'created_at'],
   LessonPlans: ['id', 'course_id', 'title', 'subtopic', 'file', 'date', 'week', 'duration', 'objectives', 'coverage', 'activities', 'assessment', 'resources', 'differentiation', 'reflection', 'status', 'created_at'],
   TermReports: ['id', 'course_id', 'term', 'student_id', 'mark', 'grade', 'comment', 'published', 'updated_at'],
@@ -38,7 +38,7 @@ var TABLES = {
 var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1, activities: 1, admins: 1, reactions: 1 };
 var TOKEN_DAYS = 14;
 var OWNER_EMAIL = 'afta.jadid18@gmail.com'; // owner: admin + teacher, approves new teachers
-var SCHEMA_VERSION = '6';
+var SCHEMA_VERSION = '7';
 var MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ setup */
@@ -371,10 +371,7 @@ function setSchool(me, b) {
 }
 
 function adminCourses(me) {
-  var names = {}, count = {};
-  rows('Users').forEach(function (u) { names[u.id] = u.name; });
-  rows('Enrollments').forEach(function (e) { count[e.course_id] = (count[e.course_id] || 0) + 1; });
-  return rows('Courses').map(function (c) { var o = clean(c); delete o.weights; o.teacher_name = names[c.teacher_id] || ''; o.students = count[c.id] || 0; return o; });
+  return schoolCourses().map(function (c) { c.students = c.student_ids.length; return c; });
 }
 
 function adminArchiveCourse(me, b) {
@@ -479,19 +476,7 @@ function uniqueCode() {
   return c;
 }
 
-function courseCode(me, b) {
-  ownCourse(me, b.courseId);
-  return clean(update('Courses', b.courseId, { code: uniqueCode() }));
-}
-
-function joinCourse(me, b) {
-  var code = String(b.code || '').trim().toUpperCase();
-  var c = rows('Courses').filter(function (x) { return x.code === code && !x.archived; })[0];
-  if (!c) throw new Error('Kode kelas tidak ditemukan.');
-  var have = rows('Enrollments').some(function (e) { return e.course_id === c.id && e.student_id === me.id; });
-  if (!have) { insert('Enrollments', { course_id: c.id, student_id: me.id }); log(c.id, me.name + ' joined with the class code'); }
-  return { courseId: c.id };
-}
+/* Class codes are disabled: only admins create courses and place students in them. */
 
 /* ----------------------------------------------------------------- router */
 
@@ -532,7 +517,6 @@ function route(b) {
       return ADMIN[b.action](me, b);
     }
     if (me.role === 'student') {
-      if (b.action === 'joinCourse') return joinCourse(me, b);
       if (b.action === 'submit') return submit(me, b);
       if (b.action === 'unsubmit') return unsubmit(me, b);
       throw new Error('Not allowed');
@@ -542,8 +526,8 @@ function route(b) {
       resetPin: resetPin, enroll: enroll, unenroll: unenroll, saveGroup: saveGroup, deleteGroup: deleteGroup,
       savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
       saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
-      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting, courseCode: courseCode,
-      saveSlot: saveSlot, deleteSlot: deleteSlot, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar,
+      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting,
+      saveSlot: saveSlot, saveSlots: saveSlots, deleteSlot: deleteSlot, importTimetable: importTimetable, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar,
       saveLessonPlan: saveLessonPlan, deleteLessonPlan: deleteLessonPlan, saveTermReports: saveTermReports, publishTermReports: publishTermReports,
       saveDiplomaReq: saveDiplomaReq, deleteDiplomaReq: deleteDiplomaReq, saveDiplomaRecord: saveDiplomaRecord,
       giveCards: giveCards, deleteCard: deleteCard, setActiveTerm: setActiveTerm
@@ -559,7 +543,7 @@ function route(b) {
 
 function ownCourse(me, courseId) {
   var c = find('Courses', courseId);
-  if (!c || c.teacher_id !== me.id) throw new Error('Course not found');
+  if (!c || (c.teacher_id !== me.id && !isAdmin(me))) throw new Error('Course not found');
   return c;
 }
 
@@ -599,8 +583,18 @@ function teacherData(me) {
     cards: cardsFor(me, courses).map(clean),
     activeTerm: activeTerm(),
     school: schoolName(),
-    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name, photo: u.photo || '' }; })
+    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name, photo: u.photo || '' }; }),
+    school_timetable: isAdmin(me) ? rows('Timetable').map(clean) : undefined,
+    all_courses: isAdmin(me) ? schoolCourses() : undefined
   };
+}
+
+/** Light list of every course for admins (timetable and course management). */
+function schoolCourses() {
+  var names = {}, count = {};
+  rows('Users').forEach(function (u) { names[u.id] = u.name; });
+  rows('Enrollments').forEach(function (e) { (count[e.course_id] = count[e.course_id] || []).push(e.student_id); });
+  return rows('Courses').map(function (c) { return { id: c.id, subject: c.subject, classes: c.classes, grade: c.grade, term: c.term, kind: c.kind || 'course', archived: !!c.archived, teacher_id: c.teacher_id, teacher_name: names[c.teacher_id] || '', student_ids: count[c.id] || [] }; });
 }
 
 function schoolName() { return PropertiesService.getScriptProperties().getProperty('SCHOOL_NAME') || ''; }
@@ -676,19 +670,42 @@ function studentData(me) {
 
 /* -------------------------------------------------------------- courses */
 
+function normCls(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+/** Only admins create courses and choose the teacher; a teacher may edit the settings of an assigned course. */
 function saveCourse(me, b) {
   var c = b.course || {};
+  var admin = isAdmin(me);
   var data = {
     subject: String(c.subject || '').trim(), classes: String(c.classes || '').trim(), grade: c.grade || '',
-    term: c.term || '', kkm: Number(c.kkm) || 75, lessons_per_week: Number(c.lessons_per_week) || 0, kind: c.kind === 'club' ? 'club' : 'course'
+    term: c.term || '', kkm: Number(c.kkm) || 75, lessons_per_week: Number(c.lessons_per_week) || 0
   };
-  if (!data.subject || (!data.classes && data.kind !== 'club')) throw new Error('Subject and class are required.');
-  if (c.id) { ownCourse(me, c.id); return clean(update('Courses', c.id, data)); }
-  data.teacher_id = me.id; data.archived = false; data.weights = {}; data.code = uniqueCode();
-  return clean(insert('Courses', data));
+  if (admin) data.kind = c.kind === 'club' ? 'club' : 'course';
+  if (!data.subject || (!data.classes && c.kind !== 'club')) throw new Error('Mata pelajaran dan kelas wajib diisi.');
+  var tid = c.teacher_id;
+  if (admin && tid) {
+    var tu = find('Users', tid);
+    if (!tu || tu.role !== 'teacher') throw new Error('Guru tidak ditemukan.');
+    data.teacher_id = tid;
+  }
+  var out;
+  if (c.id) { ownCourse(me, c.id); out = update('Courses', c.id, data); }
+  else {
+    if (!admin) throw new Error('Hanya admin yang bisa membuat kelas.');
+    if (!data.teacher_id) data.teacher_id = me.id;
+    data.archived = false; data.weights = {}; data.code = '';
+    out = insert('Courses', data);
+  }
+  if (admin && b.enrollClass && data.classes) {
+    var want = data.classes.split(/[,;]/).map(normCls).filter(String);
+    var ids = rows('Users').filter(function (u) { return u.role === 'student' && u.active !== false && want.indexOf(normCls(u['class'])) >= 0; }).map(function (u) { return u.id; });
+    enroll(me, { courseId: out.id, studentIds: ids });
+  }
+  return clean(out);
 }
 
 function deleteCourse(me, b) {
+  if (!isAdmin(me)) throw new Error('Hanya admin yang bisa mengarsipkan kelas.');
   ownCourse(me, b.id);
   return clean(update('Courses', b.id, { archived: !!b.archived }));
 }
@@ -787,7 +804,9 @@ function enroll(me, b) {
 
 function unenroll(me, b) {
   ownCourse(me, b.courseId);
-  removeWhere('Enrollments', function (e) { return e.course_id === b.courseId && e.student_id === b.studentId; });
+  var ids = {};
+  (b.studentIds || [b.studentId]).forEach(function (id) { ids[id] = 1; });
+  purge('Enrollments', function (e) { return e.course_id === b.courseId && ids[e.student_id]; });
   return { ok: true };
 }
 
@@ -1023,20 +1042,55 @@ function deleteMeeting(me, b) {
 
 /* ------------------------------------------- timetable + academic calendar */
 
+function slotData(t) {
+  var day = Number(t.day);
+  if (!(day >= 1 && day <= 7)) throw new Error('Pilih hari.');
+  var tm = function (x) { x = String(x || '').trim(); var m = x.match(/^(\d{1,2})[:.](\d{2})$/); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : x; };
+  return { course_id: t.course_id, day: day, period: String(t.period || ''), start: tm(t.start), end: tm(t.end), room: String(t.room || ''), group: String(t.group || '') };
+}
+
 function saveSlot(me, b) {
   var t = b.slot || {};
   ownCourse(me, t.course_id);
-  var day = Number(t.day);
-  if (!(day >= 1 && day <= 7)) throw new Error('Pilih hari.');
-  var data = { course_id: t.course_id, day: day, period: String(t.period || ''), start: String(t.start || ''), end: String(t.end || ''), room: String(t.room || '') };
+  var data = slotData(t);
   if (t.id) { var cur = find('Timetable', t.id); if (!cur) throw new Error('Not found'); ownCourse(me, cur.course_id); return clean(update('Timetable', t.id, data)); }
   return clean(insert('Timetable', data));
 }
 
+/** One lesson repeated on several days, each day with its own times. Replaces the whole group. */
+function saveSlots(me, b) {
+  var g = b.slots || {};
+  ownCourse(me, g.course_id);
+  var days = (g.days || []).filter(function (d) { return d && d.day; });
+  if (!days.length) throw new Error('Pilih minimal satu hari.');
+  var seen = {};
+  days.forEach(function (d) { if (seen[d.day]) throw new Error('Hari dobel.'); seen[d.day] = 1; });
+  var group = g.group || Utilities.getUuid().slice(0, 8);
+  var old = rows('Timetable').filter(function (t) { return (t.group && t.group === group) || (g.ids || []).indexOf(t.id) >= 0; });
+  old.forEach(function (t) { ownCourse(me, t.course_id); });
+  var oldIds = {}; old.forEach(function (t) { oldIds[t.id] = 1; });
+  purge('Timetable', function (t) { return oldIds[t.id]; });
+  var list = days.map(function (d) { return slotData({ course_id: g.course_id, day: d.day, period: d.period, start: d.start, end: d.end, room: d.room !== undefined ? d.room : g.room, group: group }); });
+  return { group: group, slots: insertMany('Timetable', list).map(clean), removed: Object.keys(oldIds) };
+}
+
+/** Bulk import (e.g. from aSc Timetables). replace=true clears the current slots of the courses involved. */
+function importTimetable(me, b) {
+  var list = b.slots || [];
+  var cids = {};
+  list.forEach(function (t) { ownCourse(me, t.course_id); cids[t.course_id] = 1; });
+  var removed = [];
+  if (b.replace) { rows('Timetable').forEach(function (t) { if (cids[t.course_id]) removed.push(t.id); }); purge('Timetable', function (t) { return cids[t.course_id]; }); }
+  var out = insertMany('Timetable', list.map(slotData));
+  return { slots: out.map(clean), removed: removed };
+}
+
 function deleteSlot(me, b) {
-  var t = find('Timetable', b.id);
-  if (t) { ownCourse(me, t.course_id); remove('Timetable', b.id); }
-  return { ok: true };
+  var list = b.group ? rows('Timetable').filter(function (t) { return t.group === b.group; }) : [find('Timetable', b.id)].filter(Boolean);
+  list.forEach(function (t) { ownCourse(me, t.course_id); });
+  var ids = {}; list.forEach(function (t) { ids[t.id] = 1; });
+  purge('Timetable', function (t) { return ids[t.id]; });
+  return { ok: true, removed: Object.keys(ids) };
 }
 
 var EVENT_TYPES = ['holiday', 'exam', 'event', 'term'];

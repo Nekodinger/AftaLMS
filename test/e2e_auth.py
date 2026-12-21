@@ -34,8 +34,7 @@ with sync_playwright() as pw:
     o.click('#new'); o.fill('#f-sub', 'Informatika'); o.fill('#f-cls', '7 A'); o.fill('#f-grade', '7'); o.click('#f-save'); o.wait_for_selector('.mback', state='detached')
     o.screenshot(path='shots/v2_dash.png', full_page=True)
     cid = o.evaluate("App.S.data.courses.find(c => c.classes === '7 A').id")
-    code = o.evaluate("App.S.data.courses.find(c => c.classes === '7 A').code")
-    check(len(code) == 6, 'new course has a class code')
+    check(not o.evaluate("App.S.data.courses.find(c => c.classes === '7 A').code"), 'no class codes any more')
 
     # teacher sign-up waits for approval
     t = b.new_context().new_page(); watch(t, 'teacher')
@@ -52,17 +51,22 @@ with sync_playwright() as pw:
     t.fill('#p', 'guru1234'); t.click('#go'); t.wait_for_selector('.hero')
     check(t.locator('.menubar >> text=Admin').count() == 0, 'approved teacher is not admin')
 
-    # student registers, joins with code, sees the course
+    # student registers; no join box; admin switches the student into the course
     s = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); watch(s, 'student')
     register(s, 'Rafa Pratama', 'rafa@mail.com', 'siswa123', cls='7 A')
-    s.wait_for_selector('#jc')
-    s.fill('#jc', code.lower()); s.click('#jb'); s.wait_for_selector('.cbanner')
-    check(cid in s.url, 'student joined with class code')
+    s.wait_for_selector('.hero')
+    check(s.locator('#jc').count() == 0, 'no join-by-code box for students')
+    o.evaluate('App.load()'); o.goto(f'{BASE}/#/c/{cid}/students'); o.wait_for_selector('.cbanner')
+    o.click('#ad'); o.wait_for_selector('.mlist')
+    sw = o.locator('.mrow:has-text("Rafa Pratama") .sw')
+    sw.click(); o.wait_for_selector('.mrow:has-text("Rafa Pratama") .sw:not(.wait) input:checked')
+    o.click('.modal .foot [data-close]'); o.wait_for_timeout(800)
+    check(o.locator('tbody >> text=Rafa Pratama').count() == 1, 'student switched on appears in roster')
+    s.reload(); s.wait_for_selector('.ccard'); s.click('.ccard'); s.wait_for_selector('.cbanner')
+    check(cid in s.url, 'student sees the course after the admin adds them')
     s.screenshot(path='shots/v2_student_course.png', full_page=True)
 
-    # owner: course header + Ctrl+K palette
-    o.evaluate('App.load()'); o.goto(f'{BASE}/#/c/{cid}/students'); o.wait_for_selector('.cbanner')
-    check(o.locator('tbody >> text=Rafa Pratama').count() == 1, 'joined student appears in roster')
+    # owner: Ctrl+K palette
     o.screenshot(path='shots/v2_course.png', full_page=True)
     o.keyboard.press('Control+k'); o.wait_for_selector('.pal input')
     o.keyboard.type('7 a gradebook'); o.wait_for_timeout(200); o.keyboard.press('Enter'); o.wait_for_timeout(500)

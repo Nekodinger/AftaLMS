@@ -4,8 +4,11 @@ module.exports = function seed(rt) {
   const T = call({ action: 'login', username: 'guru', password: 'ganti-password-ini' }).token;
   const day = (d) => new Date(Date.now() + d * 864e5).toISOString();
   const date = (d) => day(d).slice(0, 10);
+  const setAdmin = (on) => { const u = rt.ctx.rows('Users').find((x) => x.username === 'guru'); rt.ctx.update('Users', u.id, { admin: on }); };
+  setAdmin(true); // only admins create courses
   const cA = call({ action: 'saveCourse', token: T, course: { subject: 'Informatika', classes: '10 A', grade: '10', term: 'Semester 1 2027/2028', kkm: 75, lessons_per_week: 2 } });
   const cB = call({ action: 'saveCourse', token: T, course: { subject: 'Informatika', classes: '10 B', grade: '10', term: 'Semester 1 2027/2028', kkm: 75, lessons_per_week: 2 } });
+  setAdmin(false);
   const names = ['Aisyah Putri', 'Bagas Pratama', 'Citra Lestari', 'Dimas Saputra', 'Eka Rahmawati', 'Fajar Nugroho', 'Gita Permata', 'Hafiz Ramadhan', 'Intan Maharani', 'Joko Susilo'];
   const impA = call({ action: 'importStudents', token: T, courseId: cA.id, rows: names.map((n, i) => ({ name: n, nis: '2027' + String(i + 1).padStart(3, '0'), class: '10 A' })) });
   const namesB = ['Kevin Halim', 'Laras Ayu', 'Maya Sari', 'Nanda Putra', 'Oki Firmansyah', 'Putri Ananda'];

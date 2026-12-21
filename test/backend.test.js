@@ -6,6 +6,8 @@ const rt = createRuntime();
 rt.run('setup');
 rt.run('createTeacher');
 const call = (body) => { const r = rt.post(body); if (!r.ok) throw new Error(body.action + ': ' + r.error); return r.data; };
+// Courses can only be created by admins: the v1 checks run before any admin exists, so make "guru" admin while it builds its courses.
+const setAdmin = (username, on) => { const u = rt.ctx.rows('Users').find((x) => x.username === username); rt.ctx.update('Users', u.id, { admin: on }); };
 const fail = (body) => { const r = rt.post(body); assert.strictEqual(r.ok, false, body.action + ' should fail'); return r.error; };
 
 // login
@@ -14,8 +16,13 @@ const T = call({ action: 'login', username: 'GURU', password: 'ganti-password-in
 fail({ action: 'data', token: T + 'x' });
 
 // course + students
+fail({ action: 'saveCourse', token: T, course: { subject: 'Informatika', classes: '10 A' } }); // not admin
+setAdmin('guru', true);
 const c1 = call({ action: 'saveCourse', token: T, course: { subject: 'Informatika', classes: '10 A', grade: '10', term: 'Ganjil 2027/2028', kkm: 75, lessons_per_week: 2 } });
 const c2 = call({ action: 'saveCourse', token: T, course: { subject: 'Informatika', classes: '10 B', grade: '10', term: 'Ganjil 2027/2028', kkm: 75 } });
+setAdmin('guru', false);
+call({ action: 'saveCourse', token: T, course: Object.assign({}, c1, { kkm: 80 }) }); // teacher may edit an assigned course
+fail({ action: 'deleteCourse', token: T, id: c1.id, archived: true }); // archiving is admin-only
 const imp = call({ action: 'importStudents', token: T, courseId: c1.id, rows: [
   { name: 'Budi Santoso', nis: '0012', class: '10 A' }, { name: 'Siti Aminah', nis: '0013', class: '10 A' }, { name: 'Andi Wijaya', nis: '0014', class: '10 A' },
 ] });
@@ -135,15 +142,13 @@ console.log('backend: all checks passed');
   fail({ action: 'register', name: 'X', email: 'x@y.com', password: '123' });
   const O = call({ action: 'login', username: OWNER.toUpperCase(), password: 'owner123' }).token;
 
-  // student self-registers, joins with a class code
-  const st = call({ action: 'register', name: 'Rafa Student', email: 'rafa@mail.com', password: 'siswa123', role: 'student', class: '10 A' });
+  // student self-registers; class codes are gone, the admin creates the course and enrols the class
+  const st = call({ action: 'register', name: 'Rafa Student', email: 'rafa@mail.com', password: 'siswa123', role: 'student', class: '7 A' });
   assert.strictEqual(st.user.role, 'student');
-  const cOwn = call({ action: 'saveCourse', token: O, course: { subject: 'Informatika', classes: '7 A', grade: '7' } });
-  assert.ok(/^[A-Z2-9]{6}$/.test(cOwn.code), 'new course gets a class code');
+  const cOwn = call({ action: 'saveCourse', token: O, enrollClass: true, course: { subject: 'Informatika', classes: '7 A', grade: '7' } });
+  assert.ok(!cOwn.code, 'no class code');
   fail({ action: 'joinCourse', token: st.token, code: 'ZZZZZZ' });
-  assert.strictEqual(call({ action: 'joinCourse', token: st.token, code: cOwn.code.toLowerCase() }).courseId, cOwn.id);
-  call({ action: 'joinCourse', token: st.token, code: cOwn.code });
-  assert.strictEqual(call({ action: 'data', token: O }).enrollments.filter((e) => e.course_id === cOwn.id).length, 1, 'joining twice does not duplicate');
+  assert.strictEqual(call({ action: 'data', token: O }).enrollments.filter((e) => e.course_id === cOwn.id).length, 1, 'enrollClass puts students of 7 A in the course');
   fail({ action: 'adminUsers', token: st.token });
 
   // teacher registration needs approval
@@ -186,9 +191,7 @@ console.log('backend: all checks passed');
   // admin reset gives a temporary password
   const tmp = call({ action: 'adminResetPassword', token: O, id: rafa.id }).password;
   call({ action: 'login', username: 'rafa@mail.com', password: tmp });
-  // regenerate code
-  const nc = call({ action: 'courseCode', token: O, courseId: cOwn.id });
-  assert.notStrictEqual(nc.code, cOwn.code);
+  fail({ action: 'courseCode', token: O, courseId: cOwn.id });
   console.log('backend v2: all checks passed');
 }
 
@@ -205,8 +208,13 @@ console.log('backend: all checks passed');
   const slot = call({ action: 'saveSlot', token: O, slot: { course_id: cid, day: 1, period: '1-2', start: '07:30', end: '08:50', room: 'Lab Komputer' } });
   assert.strictEqual(slot.start, '07:30', 'time kept as text');
   fail({ action: 'saveSlot', token: O, slot: { course_id: cid, day: 9 } });
-  const other = call({ action: 'saveCourse', token: Sari, course: { subject: 'Kimia', classes: '8 B' } });
-  fail({ action: 'saveSlot', token: O, slot: { course_id: other.id, day: 2 } });
+  fail({ action: 'saveCourse', token: Sari, course: { subject: 'Kimia', classes: '8 B' } });
+  const sariId = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'sari@school.id').id;
+  const other = call({ action: 'saveCourse', token: O, course: { subject: 'Kimia', classes: '8 B', teacher_id: sariId } });
+  assert.strictEqual(other.teacher_id, sariId, 'admin assigns the teacher');
+  assert.ok(call({ action: 'data', token: Sari }).courses.some((x) => x.id === other.id), 'assigned teacher sees the course');
+  fail({ action: 'saveSlot', token: Sari, slot: { course_id: cid, day: 2 } }); // not her course
+  call({ action: 'deleteSlot', token: O, id: call({ action: 'saveSlot', token: O, slot: { course_id: other.id, day: 2 } }).id }); // admin may edit any course
   assert.strictEqual(call({ action: 'data', token: Sari }).timetable.length, 0, 'teachers only get their own slots');
   fail({ action: 'saveEvent', token: Sari, event: { title: 'x', start: '2027-01-01' } });
   const seeded = call({ action: 'seedCalendar', token: O, year: 2027 });
@@ -289,7 +297,7 @@ console.log('backend: all checks passed');
   const D = call({ action: 'data', token: O });
   const c = D.courses.find((x) => x.classes === '7 A');
   const st2 = call({ action: 'register', name: 'Nina', email: 'nina@mail.com', password: 'nina123' });
-  call({ action: 'joinCourse', token: st2.token, code: c.code });
+  call({ action: 'enroll', token: O, courseId: c.id, studentIds: [st2.user.id] });
   const nina = st2.user;
   // course chat exists for members only
   const L = call({ action: 'chatList', token: S });
@@ -401,4 +409,47 @@ console.log('backend: all checks passed');
   fail({ action: 'login', username: 'rafa@mail.com', password: RT });
   fail({ action: 'adminDeleteUser', token: O, id: users.find((u) => u.email === 'afta.jadid18@gmail.com').id });
   console.log('backend v6: all checks passed');
+}
+
+// ---------------------------------------------------------------- v7
+{
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  rt.props.SCHEMA_VERSION = '6';
+  const D0 = call({ action: 'data', token: O });
+  assert.ok(Array.isArray(D0.all_courses) && Array.isArray(D0.school_timetable), 'admin gets the school-wide lists');
+  assert.strictEqual(call({ action: 'data', token: Sari }).all_courses, undefined);
+  const kimia = D0.all_courses.find((x) => x.subject === 'Kimia');
+  // multi-day slot with different times per day
+  const g = call({ action: 'saveSlots', token: Sari, slots: { course_id: kimia.id, room: 'Lab IPA', days: [{ day: 1, period: '1-2', start: '7:30', end: '08:50' }, { day: 3, period: '5', start: '10:15', end: '10:55' }] } });
+  assert.strictEqual(g.slots.length, 2);
+  assert.strictEqual(g.slots[0].start, '07:30', 'time normalised to HH:MM');
+  assert.strictEqual(g.slots[1].room, 'Lab IPA');
+  fail({ action: 'saveSlots', token: Sari, slots: { course_id: kimia.id, days: [{ day: 1 }, { day: 1 }] } });
+  fail({ action: 'saveSlots', token: Sari, slots: { course_id: kimia.id, days: [] } });
+  // edit the group: drop Wednesday, add Friday
+  const g2 = call({ action: 'saveSlots', token: Sari, slots: { group: g.group, course_id: kimia.id, room: 'Lab IPA', days: [{ day: 1, start: '07:30', end: '08:50' }, { day: 5, start: '13:00', end: '14:20' }] } });
+  let tt = call({ action: 'data', token: Sari }).timetable.filter((x) => x.group === g.group);
+  assert.deepStrictEqual(tt.map((x) => x.day).sort(), [1, 5]);
+  assert.strictEqual(g2.removed.length, 2);
+  // import replaces the slots of the courses involved
+  const cid = D0.courses[0].id;
+  fail({ action: 'importTimetable', token: Sari, slots: [{ course_id: cid, day: 1 }] }); // not her course
+  const im = call({ action: 'importTimetable', token: O, replace: true, slots: [{ course_id: kimia.id, day: 2, period: '3', start: '09:00', end: '09:40', group: 'asc_1' }, { course_id: kimia.id, day: 4, period: '3-4', start: '09:00', end: '10:20', group: 'asc_1' }] });
+  assert.strictEqual(im.slots.length, 2);
+  tt = call({ action: 'data', token: Sari }).timetable;
+  assert.deepStrictEqual(tt.map((x) => x.day).sort(), [2, 4], 'old slots of the course replaced');
+  call({ action: 'deleteSlot', token: Sari, group: 'asc_1' });
+  assert.strictEqual(call({ action: 'data', token: Sari }).timetable.length, 0, 'group delete');
+  // enrollment toggles (batch unenroll)
+  const st = call({ action: 'adminUsers', token: O }).filter((u) => u.role === 'student').slice(0, 2).map((u) => u.id);
+  call({ action: 'enroll', token: O, courseId: kimia.id, studentIds: st });
+  assert.strictEqual(call({ action: 'adminCourses', token: O }).find((x) => x.id === kimia.id).students, 2);
+  call({ action: 'unenroll', token: O, courseId: kimia.id, studentIds: st });
+  assert.strictEqual(call({ action: 'adminCourses', token: O }).find((x) => x.id === kimia.id).students, 0);
+  // reassign teacher
+  const ownerId = call({ action: 'data', token: O }).me.id;
+  call({ action: 'saveCourse', token: O, course: Object.assign({}, kimia, { teacher_id: ownerId }) });
+  assert.ok(!call({ action: 'data', token: Sari }).courses.some((x) => x.id === kimia.id), 'teacher loses the course after reassignment');
+  console.log('backend v7: all checks passed');
 }

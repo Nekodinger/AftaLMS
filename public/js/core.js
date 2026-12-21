@@ -211,6 +211,9 @@
     });
   }
 
+  /* ---------- toggle switch ---------- */
+  const sw = (attrs, on, label, cls) => `<label class="sw ${cls || ''}"><input type="checkbox" ${attrs || ''} ${on ? 'checked' : ''}><span class="sl"></span>${label ? `<span class="swl">${label}</span>` : ''}</label>`;
+
   /* ---------- green / red card icons ---------- */
   const STAR = 'M12 7.1l1.45 2.95 3.25.47-2.35 2.29.55 3.24L12 14.52l-2.9 1.53.55-3.24-2.35-2.29 3.25-.47z';
   function oneCard(type, rot, dx) {
@@ -345,6 +348,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { sw, loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();
