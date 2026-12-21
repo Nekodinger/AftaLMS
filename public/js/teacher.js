@@ -9,53 +9,111 @@
   const { icon, initials, greet, subjIcon } = App;
   function pendingCount() { return S.adminUsers ? S.adminUsers.filter((u) => u.status === 'pending').length : 0; }
 
+  function notifications() {
+    const u = S.user, list = [];
+    const L = (id, en) => (App.lang() === 'id' ? id : en);
+    if (u.role === 'teacher') {
+      const pend = pendingCount();
+      if (pend) list.push([`#/admin`, 'shield', `${pend} ${L('pendaftaran guru menunggu persetujuan', 'teacher sign-ups waiting')}`]);
+      (D().courses || []).filter((c) => !c.archived).forEach((c) => C.courseAssessments(c.id).forEach((a) => {
+        const n = C.assignedStudents(a).filter((s) => C.subOf(a.id, s.id) && !C.scoreOf(a.id, s.id)).length;
+        if (n) list.push([`#/c/${c.id}/a/${a.id}`, 'file', `${n} ${L('kiriman belum dinilai', 'to mark')}: ${a.title} (${c.classes || c.subject})`]);
+      }));
+    } else {
+      const soon = Date.now() + 3 * 864e5;
+      (D().assessments || []).forEach((a) => { if (a.deadline_at && new Date(a.deadline_at) > new Date() && new Date(a.deadline_at) < soon && !C.subOf(a.id, u.id) && a.require_submit !== false) list.push([`#/c/${a.course_id}/a/${a.id}`, 'clock', `${L('Tenggat', 'Due')} ${fmtDate(a.deadline_at, true)}: ${a.title}`]); });
+      (D().cards || []).filter((c) => Date.now() - new Date(c.created_at) < 7 * 864e5).forEach((c) => list.push(['#/cards', 'flag', `${c.type === 'green' ? '🟩' : '🟥'} ${c.category} (${c.type === 'green' ? '+' : '-'}${c.points})`]));
+    }
+    const today = App.today(), in3 = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    (D().calendar || []).filter((e) => e.start >= today && e.start <= in3).forEach((e) => list.push(['#/calendar', 'calendar', `${fmtDate(e.start)}: ${e.title}`]));
+    return list;
+  }
+
+  function dropdown(anchor, html, cls) {
+    const old = $('.cdrop'); if (old) { const same = old.dataset.for === anchor.id; old.remove(); if (same) return null; }
+    const r = anchor.getBoundingClientRect();
+    const m = document.createElement('div');
+    m.className = 'umenu cdrop ' + (cls || '');
+    m.dataset.for = anchor.id;
+    const right = r.left > innerWidth / 2;
+    m.style.cssText = `position:fixed;top:${r.bottom + 6}px;${right ? `right:${Math.max(8, innerWidth - r.right)}px;left:auto` : `left:${Math.max(8, r.left)}px;right:auto`};max-height:70vh;overflow:auto;min-width:260px;max-width:360px`;
+    m.innerHTML = html;
+    document.body.appendChild(m);
+    setTimeout(() => document.addEventListener('click', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
+    $$('a', m).forEach((x) => x.addEventListener('click', () => m.remove()));
+    return m;
+  }
+
   function shell(inner, active) {
     const u = S.user || {};
     const teacher = u.role === 'teacher';
-    const menu = [['#/', 'home', t('dashboard'), 'home'], ['#/courses', 'book', t('courses') + ' ▾', 'courses'], ['#/timetable', 'clock', t('timetable'), 'timetable'], ['#/calendar', 'calendar', t('calendar'), 'calendar']];
-    if (teacher) menu.push(['#/students', 'users', t('students'), 'students']);
-    if (u.admin) menu.push(['#/admin', 'shield', t('admin'), 'admin', pendingCount()]);
-    menu.push(['#/settings', 'settings', t('settings'), 'settings']);
-    const courses = (D().courses || []).filter((c) => !c.archived);
+    const L = (id, en) => (App.lang() === 'id' ? id : en);
+    const all = (D().courses || []).filter((c) => !c.archived);
+    const courses = all.filter((c) => c.kind !== 'club'), clubs = all.filter((c) => c.kind === 'club');
+    const cur = D().byId && D().byId[active];
+    const isAcad = ['lessonplans', 'reports', 'diploma', 'clubs'].includes(active) || (cur && cur.kind === 'club');
+    const menu = [
+      ['#/', 'home', t('dashboard'), active === 'home'],
+      u.admin ? ['#/students', 'users', t('students'), active === 'students'] : null,
+      ['#/courses', 'book', t('courses'), active === 'courses' || (cur && cur.kind !== 'club'), 'm-courses'],
+      ['#/academics', 'syllabus', L('Akademik', 'Academics'), isAcad, 'm-acad'],
+      ['#/calendar', 'calendar', t('calendar'), active === 'calendar' || active === 'timetable', 'm-cal'],
+      ['#/cards', 'flag', L('Kartu', 'Cards'), active === 'cards'],
+      ['#/chat', 'chat', 'Chat', active === 'chat'],
+      u.admin ? ['#/admin', 'shield', t('admin'), active === 'admin', '', pendingCount()] : null,
+    ].filter(Boolean);
+    const notes = notifications();
     app().innerHTML = `
       <header class="top">
         <a class="brand" href="#/"><span class="logo">A</span><span class="bn">${esc(App.CFG.SCHOOL || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
         <div class="search" id="srch" role="button" tabindex="0">${icon('search')}<span>${t('searchMenu')}</span><span class="kbd">Ctrl K</span></div>
         <span class="sp"></span>
-        <span class="tchip">${esc(App.CFG.APP_NAME || 'AftaLMS')}</span>
-        <button class="link" id="refresh" title="${t('refresh')}" style="color:#fff">${icon('refresh')}</button>
+        <button class="tchip" id="term" title="${L('Semester aktif', 'Active term')}">${icon('calendar')}<span>${esc(D().activeTerm || L('Atur semester', 'Set term'))}</span> <span class="small">${App.lang().toUpperCase()}</span> ▾</button>
+        <a class="tico" href="#/chat" title="Chat">${icon('chat')}<span class="nb" id="chatbadge" ${S.chatUnread ? '' : 'hidden'}>${S.chatUnread || ''}</span></a>
+        <button class="tico" id="bell" title="${L('Notifikasi', 'Notifications')}">${icon('bell')}${notes.length ? `<span class="nb">${notes.length}</span>` : ''}</button>
         <div class="avatar" id="av" title="${esc(u.name || '')}">${esc(initials(u.name))}</div>
       </header>
       <nav class="menubar">
-        ${menu.map(([h, ic, l, k, n]) => `<a href="${h}" class="${active === k || (k === 'courses' && D().byId && D().byId[active]) ? 'on' : ''}" ${k === 'courses' ? 'id="cmenu"' : ''}>${icon(ic)}${l}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
+        ${menu.map(([h, ic, l, on, id, n]) => `<a href="${h}" class="${on ? 'on' : ''}" ${id ? `id="${id}"` : ''}>${icon(ic)}${l}${id ? ' <span class="small muted">▾</span>' : ''}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
       </nav>
       <main class="wrap" id="main">${inner}</main>`;
-    $('#refresh').onclick = async () => { await App.load(); App.render(); toast(t('saved')); };
-    $('#cmenu').onclick = (e) => {
-      e.preventDefault(); e.stopPropagation();
-      const old = $('.cdrop'); if (old) return old.remove();
-      const r = e.currentTarget.getBoundingClientRect();
-      const m = document.createElement('div');
-      m.className = 'umenu cdrop';
-      m.style.cssText = `left:${Math.max(8, r.left)}px;right:auto;top:${r.bottom + 4}px;position:fixed;max-height:60vh;overflow:auto;min-width:280px`;
-      m.innerHTML = `<div class="h"><b>${teacher ? (App.lang() === 'id' ? 'Kelas yang saya ajar' : 'Courses I teach') : t('myCourses')}</b> <span class="muted small">(${courses.length})</span></div>` +
-        (courses.map((c) => `<a href="#/c/${c.id}/stream"><span>${subjIcon(c.subject)}</span><span><b>${esc(c.subject)}</b><br><span class="small muted">${esc(c.classes)}</span></span></a>`).join('') || `<div class="small muted" style="padding:10px">${t('noData')}</div>`) +
-        `<a href="#/courses" style="border-top:1px solid var(--line);margin-top:4px">${icon('book')}${App.lang() === 'id' ? 'Lihat semua kelas' : 'All courses'}</a>`;
-      document.body.appendChild(m);
-      setTimeout(() => document.addEventListener('click', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
-      $$('a', m).forEach((a) => a.addEventListener('click', () => m.remove()));
-    };
     $('#srch').onclick = () => App.palette();
+    $('#m-courses').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropdown(e.currentTarget, `<div class="h"><b>${teacher ? L('Kelas yang saya ajar', 'Courses I teach') : t('myCourses')}</b> <span class="muted small">(${courses.length})</span></div>` +
+        (courses.map((c) => `<a href="#/c/${c.id}/stream"><span>${subjIcon(c.subject)}</span><span><b>${esc(c.subject)}</b><br><span class="small muted">${esc(c.classes)}</span></span></a>`).join('') || `<div class="small muted" style="padding:10px">${t('noData')}</div>`) +
+        `<a href="#/courses" style="border-top:1px solid var(--line);margin-top:4px">${icon('book')}${L('Lihat semua kelas', 'All courses')}</a>`);
+    };
+    $('#m-acad').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropdown(e.currentTarget, [teacher ? ['#/lesson-plans', 'journal', L('Rencana Pembelajaran', 'Lesson Plans')] : null, ['#/reports', 'file', L('Rapor (Term Reports)', 'Term Reports')], ['#/diploma', 'target', 'Diploma Track'], ['#/clubs', 'users', L('Klub / Ekskul', 'Clubs') + (clubs.length ? ` <span class="small muted">(${clubs.length})</span>` : '')]]
+        .filter(Boolean).map(([h, ic, l]) => `<a href="${h}">${icon(ic)}${l}</a>`).join(''));
+    };
+    $('#m-cal').onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropdown(e.currentTarget, `<a href="#/timetable">${icon('clock')}${L('Jadwal pelajaran', 'Timetable')}</a><a href="#/calendar">${icon('calendar')}${L('Kalender akademik', 'Academic calendar')}</a>`);
+    };
+    $('#bell').onclick = (e) => {
+      e.stopPropagation();
+      dropdown(e.currentTarget, `<div class="h"><b>${L('Notifikasi', 'Notifications')}</b></div>` + (notes.map(([h, ic, txt]) => `<a href="${h}">${icon(ic)}<span class="small">${esc(txt)}</span></a>`).join('') || `<div class="small muted" style="padding:10px">${L('Tidak ada notifikasi.', 'No notifications.')}</div>`));
+    };
+    $('#term').onclick = (e) => {
+      e.stopPropagation();
+      const m = dropdown(e.currentTarget, `<div class="h"><b>${L('Semester aktif', 'Active term')}</b><div class="small muted">${esc(D().activeTerm || '–')}</div></div>
+        ${u.admin ? `<div style="padding:8px"><input id="termin" value="${esc(D().activeTerm || '')}" placeholder="Semester 1 - 2027/2028"><button class="pri sm" id="termok" style="margin-top:6px">${t('save')}</button></div>` : ''}
+        <div style="padding:6px 8px" class="row"><button class="sm" data-lg="id">ID</button><button class="sm" data-lg="en">EN</button></div>`);
+      if (!m) return;
+      $$('[data-lg]', m).forEach((b) => (b.onclick = () => { App.setLang(b.dataset.lg); m.remove(); App.render(); }));
+      const ok = $('#termok', m);
+      if (ok) ok.onclick = (ev) => busy(ev.target, async () => { const r = await api('setActiveTerm', { term: $('#termin', m).value }); D().activeTerm = r.activeTerm; m.remove(); App.render(); });
+    };
     $('#av').onclick = (e) => {
       e.stopPropagation();
-      const old = $('.umenu'); if (old) return old.remove();
-      const m = document.createElement('div');
-      m.className = 'umenu';
-      m.innerHTML = `<div class="h"><b>${esc(u.name || '')}</b><div class="small muted">${esc(u.email || u.username || '')}</div><div style="margin-top:6px"><span class="chip">${u.role === 'teacher' ? t('teacher') : t('student')}</span>${u.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>
-        <a href="#/settings">${icon('settings')}${t('settings')}</a><button id="lo">${icon('logout')}${t('logout')}</button>`;
-      document.body.appendChild(m);
+      const m = dropdown(e.currentTarget, `<div class="h"><b>${esc(u.name || '')}</b><div class="small muted">${esc(u.email || u.username || '')}</div><div style="margin-top:6px"><span class="chip">${u.role === 'teacher' ? t('teacher') : t('student')}</span>${u.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>
+        <a href="#/settings">${icon('settings')}${t('settings')}</a><button id="rf">${icon('refresh')}${t('refresh')}</button><button id="lo">${icon('logout')}${t('logout')}</button>`);
+      if (!m) return;
+      $('#rf', m).onclick = async () => { m.remove(); await App.load(); App.render(); toast(t('saved')); };
       $('#lo', m).onclick = () => { m.remove(); App.LS.del('token'); S.data = null; S.adminUsers = null; location.hash = '#/login'; };
-      setTimeout(() => document.addEventListener('click', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('click', off); } }), 0);
     };
     return $('#main');
   }
@@ -64,13 +122,16 @@
 
   function courseShell(c, tab, inner) {
     const teacher = S.user.role === 'teacher';
-    const tabs = teacher
+    const club = c.kind === 'club';
+    const tabs = club
+      ? (teacher ? [['stream', 'stream', 'stream'], ['students', 'members', 'user'], ['attendance', 'attendance', 'calendar'], ['score', 'score', 'star']] : [['stream', 'stream', 'stream'], ['attendance', 'attendance', 'calendar']])
+      : teacher
       ? [['stream', 'stream', 'stream'], ['syllabus', 'syllabus', 'syllabus'], ['assessments', 'assessments', 'file'], ['gradebook', 'gradebook', 'star'], ['attendance', 'attendance', 'calendar'], ['journals', 'journals', 'journal'], ['students', 'students', 'user'], ['360', 'c360', 'target']]
       : [['stream', 'stream', 'stream'], ['syllabus', 'syllabus', 'syllabus'], ['assessments', 'assessments', 'file'], ['grades', 'grades', 'chart'], ['attendance', 'attendance', 'calendar']];
     const teacherName = teacher ? S.user.name : (c.teacher_name || '');
     return shell(`
       <div class="cbanner"><div class="ccardh"><div class="ico">${subjIcon(c.subject)}</div><div><div class="t">${esc(c.subject)}</div>
-        <div class="m">${icon('book')} ${App.lang() === 'id' ? 'Kelas' : 'Class'} ${esc(c.classes)}</div><div class="m">${icon('user')} ${esc(teacherName)}</div></div></div></div>
+        <div class="m">${icon('book')} ${club ? (App.lang() === 'id' ? 'Klub / Ekskul' : 'Club') : (App.lang() === 'id' ? 'Kelas' : 'Class')} ${esc(c.classes)}</div><div class="m">${icon('user')} ${esc(teacherName)}</div></div></div></div>
       <div class="chead"><nav class="tabs">${tabs.map(([k, l, ic]) => `<a href="#/c/${c.id}/${k}" class="${tab === k ? 'on' : ''}">${icon(ic)}${t(l)}</a>`).join('')}</nav>
         <div class="tools noprint">${teacher && c.code ? `<span class="codebox" id="ccode" title="${t('classCode')}">${icon('key')}${esc(c.code)}</span>` : ''}${teacher && !c.code ? `<button class="sm" id="mkcode">${icon('key')}${t('classCode')}</button>` : ''}
         ${teacher ? `<select id="jump">${D().courses.filter((x) => !x.archived).map((x) => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.subject)} · ${esc(x.classes)}</option>`).join('')}</select>` : ''}</div></div>
@@ -155,7 +216,7 @@
   }
 
   function home() {
-    const list = D().courses.slice().sort((a, b) => (a.grade + a.subject + a.classes).localeCompare(b.grade + b.subject + b.classes));
+    const list = D().courses.filter((c) => c.kind !== 'club').sort((a, b) => (a.grade + a.subject + a.classes).localeCompare(b.grade + b.subject + b.classes));
     const active = list.filter((c) => !c.archived), arch = list.filter((c) => c.archived);
     let toMarkAll = 0, riskAll = 0, noJournal = 0;
     const card = (c) => {
@@ -178,7 +239,7 @@
         ${active.length ? `<div class="grid">${cards}</div>` : `<div class="empty">${App.lang() === 'id' ? 'Belum ada kelas. Buat kelas pertama, lalu tambahkan siswa atau bagikan kode kelas.' : 'No courses yet. Create one, then add students or share the class code.'}</div>`}
         ${arch.length ? `<h3 style="margin-top:22px" class="muted">${t('archived')}</h3><div class="grid">${archCards}</div>` : ''}</div></div>
       <div class="stack">${Schedule.todayCard()}${Schedule.agendaCard()}<div class="card"><div class="ch"><span class="ic">${icon('bolt')}</span><h3>${t('quickActions')}</h3></div><div class="qa">
-        <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="#/students"><span class="ic">${icon('users')}</span>${t('importStudents')}</a>
+        <button id="qa1"><span class="ic">${icon('plus')}</span>${t('newCourse')}</button><a href="${S.user.admin ? '#/students' : '#/courses'}"><span class="ic">${icon('users')}</span>${t('importStudents')}</a><a href="#/chat"><span class="ic">${icon('chat')}</span>Chat</a><a href="#/cards"><span class="ic">${icon('flag')}</span>${App.lang() === 'id' ? 'Kartu hijau/merah' : 'Green/red cards'}</a>
         ${S.user.admin ? `<a href="#/admin"><span class="ic">${icon('shield')}</span>${t('admin')}${pend ? ` <span class="chip bad">${pend}</span>` : ''}</a>` : ''}<a href="#/settings"><span class="ic">${icon('settings')}</span>${t('settings')}</a></div></div>
         <div class="card"><div class="ch"><span class="ic">${icon('flag')}</span><h3>${App.lang() === 'id' ? 'Perlu ditindaklanjuti' : 'To follow up'}</h3></div>
         ${[pend ? `<a href="#/admin">${pend} ${App.lang() === 'id' ? 'pendaftaran guru menunggu persetujuan' : 'teacher sign-ups waiting for approval'}</a>` : '', toMarkAll ? `${toMarkAll} ${App.lang() === 'id' ? 'kiriman belum dinilai' : 'submissions not marked yet'}` : '', riskAll ? `${riskAll} ${App.lang() === 'id' ? 'siswa At risk (lihat Course 360)' : 'students at risk (see Course 360)'}` : '', noJournal ? `${noJournal} ${App.lang() === 'id' ? 'jurnal mengajar kosong' : 'empty teaching journals'}` : ''].filter(Boolean).map((x) => `<div style="margin-bottom:8px">• ${x}</div>`).join('') || `<p class="muted">${App.lang() === 'id' ? 'Semua beres.' : 'All clear.'}</p>`}</div></div></div>`, 'home');
@@ -577,5 +638,5 @@
     };
   }
 
-  window.Teacher = { courseForm, pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
+  window.Teacher = { dropdown, notifications, courseForm, pendingCount, shell, courseShell, bindJump, getCourse, resList, home, studentsAdmin, settings, stream, syllabus, assessments, assessmentForm, grading, gradeOne, roster, commentBox, bindThread, threadHtml, subChip, stateChip };
 })();

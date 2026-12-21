@@ -41,6 +41,19 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    chat: '<path d="M21 12a8 8 0 01-11.7 7.1L4 20l1-4.6A8 8 0 1121 12z"/>',
+    bell: '<path d="M6 16V11a6 6 0 1112 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+    paperclip: '<path d="M21 11l-9 9a5 5 0 01-7-7l9-9a3.5 3.5 0 015 5l-9 9a2 2 0 01-3-3l8-8"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+    reply: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v5"/>',
+    pin: '<path d="M12 17v5M8 3h8l-1 6 3 3H6l3-3z"/>',
+    trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    more: '<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+    check2: '<path d="M2 13l4 4L14 9M10 15l2 2 8-8"/>',
+    check: '<path d="M5 13l4 4L19 7"/>',
   };
   const icon = (n, cls) => `<svg class="i ${cls || ''}" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
   const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -87,6 +100,7 @@
       admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Gabung kelas', classCode: 'Kode kelas', join: 'Gabung', pending: 'Menunggu',
       approve: 'Setujui', reject: 'Tolak', role: 'Peran', status: 'Status', searchMenu: 'Cari menu, kelas, siswa…', myCourses: 'Kelas saya',
       timetable: 'Jadwal', calendar: 'Kalender', todayLessons: 'Pelajaran hari ini', agenda: 'Agenda', day: 'Hari', start: 'Mulai', end: 'Selesai', room: 'Ruang',
+      members: 'Anggota', score: 'Nilai',
       quickActions: 'Aksi cepat', active: 'Aktif', inactive: 'Nonaktif', makeAdmin: 'Jadikan admin', removeAdmin: 'Cabut admin',
     },
     en: {
@@ -115,6 +129,7 @@
       admin: 'Admin', dashboard: 'Dashboard', joinClass: 'Join a class', classCode: 'Class code', join: 'Join', pending: 'Pending',
       approve: 'Approve', reject: 'Reject', role: 'Role', status: 'Status', searchMenu: 'Search menus, classes, students…', myCourses: 'My courses',
       timetable: 'Timetable', calendar: 'Calendar', todayLessons: "Today's lessons", agenda: 'Agenda', day: 'Day', start: 'Start', end: 'End', room: 'Room',
+      score: 'Score',
       quickActions: 'Quick actions', active: 'Active', inactive: 'Inactive', makeAdmin: 'Make admin', removeAdmin: 'Remove admin',
     },
   };
@@ -207,7 +222,7 @@
   function index() {
     const d = S.data;
     d.byId = {};
-    ['courses', 'students', 'assessments', 'topics', 'meetings', 'groups', 'timetable', 'calendar'].forEach((k) => (d[k] || []).forEach((x) => { d.byId[x.id] = x; }));
+    ['courses', 'students', 'assessments', 'topics', 'meetings', 'groups', 'timetable', 'calendar', 'lessonPlans', 'diplomaReqs', 'cards'].forEach((k) => (d[k] || []).forEach((x) => { d.byId[x.id] = x; }));
     d.score = {}; (d.scores || []).forEach((s) => { d.score[s.assessment_id + '|' + s.student_id] = s; });
     d.sub = {}; (d.submissions || []).forEach((s) => { d.sub[s.assessment_id + '|' + s.student_id] = s; });
     d.att = {}; (d.attendance || []).forEach((a) => { d.att[a.meeting_id + '|' + a.student_id] = a; });

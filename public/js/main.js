@@ -87,14 +87,22 @@
     add('Menu', t('courses'), '', '#/courses');
     add('Menu', t('timetable'), '', '#/timetable');
     add('Menu', t('calendar'), '', '#/calendar');
-    if (isT()) add('Menu', t('students'), '', '#/students');
+    if (S.user.admin) add('Menu', t('students'), '', '#/students');
     if (S.user.admin) add('Menu', t('admin'), '', '#/admin');
+    add('Menu', 'Chat', '', '#/chat');
+    add('Menu', L('Kartu hijau & merah', 'Green & red cards'), '', '#/cards');
+    add(L('Akademik', 'Academics'), L('Akademik', 'Academics'), '', '#/academics');
+    if (isT()) add(L('Akademik', 'Academics'), L('Rencana Pembelajaran (Lesson Plan)', 'Lesson Plans'), '', '#/lesson-plans');
+    add(L('Akademik', 'Academics'), L('Rapor (Term Report)', 'Term Reports'), '', '#/reports');
+    add(L('Akademik', 'Academics'), 'Diploma Track', '', '#/diploma');
+    add(L('Akademik', 'Academics'), L('Klub / Ekskul', 'Clubs'), '', '#/clubs');
+    (S.data.lessonPlans || []).forEach((p) => add(L('Rencana Pembelajaran', 'Lesson Plans'), p.title, p.date || '', '#/lesson-plans'));
     add('Menu', t('settings'), '', '#/settings');
     const tabs = isT() ? [['stream', 'stream'], ['syllabus', 'syllabus'], ['assessments', 'assessments'], ['gradebook', 'gradebook'], ['attendance', 'attendance'], ['journals', 'journals'], ['students', 'students'], ['360', 'c360']]
       : [['stream', 'stream'], ['syllabus', 'syllabus'], ['assessments', 'assessments'], ['grades', 'grades'], ['attendance', 'attendance']];
     (S.data.courses || []).filter((c) => !c.archived).forEach((c) => tabs.forEach(([k, l]) => add(t('courses'), `${c.subject} ${c.classes} · ${t(l)}`, '', `#/c/${c.id}/${k}`)));
     (S.data.assessments || []).forEach((a) => { const c = S.data.byId[a.course_id]; if (c) add(t('assessments'), a.title, `${c.subject} ${c.classes}`, `#/c/${c.id}/a/${a.id}`); });
-    if (isT()) (S.data.students || []).forEach((s) => add(t('students'), s.name, s['class'] || '', `#/students?q=${encodeURIComponent(s.name)}`));
+    if (S.user.admin) (S.data.students || []).forEach((s) => add(t('students'), s.name, s['class'] || '', `#/students?q=${encodeURIComponent(s.name)}`));
     const m = modal(`<input id="pq" placeholder="${t('searchMenu')}" autocomplete="off"><div class="list" id="pl"></div>`);
     m.el.classList.add('pal');
     let sel = 0, shown = [];
@@ -134,13 +142,21 @@
   on('/login', () => { if (LS.get('token', '') && S.data) { location.hash = '#/'; return; } authPage('login'); });
   on('/register', () => authPage('register'));
   on('/', guard(() => (isT() ? Teacher.home() : Student.home())));
-  on('/students', guard(() => (isT() ? Teacher.studentsAdmin() : Student.home())));
-  on('/students\\?q=(.*)', guard((q) => { if (!isT()) return Student.home(); Teacher.studentsAdmin(); const i = $('#q'); if (i) { i.value = q; i.dispatchEvent(new Event('input')); } }));
+  on('/students', guard(() => (S.user.admin ? Teacher.studentsAdmin() : (location.hash = '#/'))));
+  on('/students\\?q=(.*)', guard((q) => { if (!S.user.admin) return (location.hash = '#/'); Teacher.studentsAdmin(); const i = $('#q'); if (i) { i.value = q; i.dispatchEvent(new Event('input')); } }));
   on('/admin', guard(() => Admin.page()));
   on('/courses', guard(() => Schedule.coursesPage()));
   on('/timetable', guard(() => Schedule.timetable()));
   on('/calendar', guard(() => Schedule.calendar()));
   on('/settings', guard(() => Teacher.settings()));
+  on('/academics', guard(() => Academics.landing()));
+  on('/lesson-plans', guard(() => Academics.lessonPlans()));
+  on('/reports', guard(() => Academics.reports()));
+  on('/diploma', guard(() => Academics.diploma()));
+  on('/clubs', guard(() => Academics.clubs()));
+  on('/cards', guard(() => Cards.page()));
+  on('/chat', guard(() => Chat.page()));
+  on('/chat/(.+)', guard((id) => Chat.page(id)));
   on('/c/:id', guard((id) => Teacher.stream(id)));
   on('/c/:id/a/:aid', guard((id, aid) => Teacher.grading(id, aid)));
   on('/c/:id/a/:aid/s/:sid', guard((id, aid, sid) => Teacher.gradeOne(id, aid, sid)));
@@ -148,7 +164,7 @@
     const T = {
       stream: Teacher.stream, syllabus: Teacher.syllabus, assessments: isT() ? Teacher.assessments : Student.assessments,
       gradebook: isT() ? Gradebook.gradebook : Student.grades, grades: Student.grades, attendance: Meetings.attendance,
-      journals: isT() ? Meetings.journals : Teacher.stream, students: isT() ? Teacher.roster : Teacher.stream, 360: isT() ? C360.c360 : Teacher.stream,
+      journals: isT() ? Meetings.journals : Teacher.stream, students: isT() ? Teacher.roster : Teacher.stream, score: isT() ? (id2) => Academics.reports(id2) : Teacher.stream, 360: isT() ? C360.c360 : Teacher.stream,
     };
     (T[tab] || Teacher.stream)(id);
     window.scrollTo(0, 0);

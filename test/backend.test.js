@@ -220,3 +220,129 @@ console.log('backend: all checks passed');
   call({ action: 'deleteSlot', token: O, id: slot.id });
   console.log('backend v3: all checks passed');
 }
+
+// ---------- v4: academics + cards ----------
+{
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  rt.props.SCHEMA_VERSION = '3';
+  let D = call({ action: 'data', token: O });
+  assert.ok(Array.isArray(D.lessonPlans) && Array.isArray(D.cards), 'v4 tables migrated');
+  const c = D.courses.find((x) => x.classes === '7 A');
+  const rafa = call({ action: 'adminUsers', token: O }).find((u) => u.email === 'rafa@mail.com');
+  // lesson plan
+  const lp = call({ action: 'saveLessonPlan', token: O, plan: { course_id: c.id, title: 'Algoritma', date: '2027-07-20', objectives: 'Memahami algoritma', coverage: 'I can write an algorithm', activities: [{ phase: 'Pembuka', minutes: 10, teacher: 'Apersepsi', student: 'Menjawab' }] } });
+  assert.strictEqual(lp.activities[0].minutes, 10);
+  fail({ action: 'saveLessonPlan', token: Sari, plan: { course_id: c.id, title: 'x' } });
+  // term reports: save, student cannot see until published
+  const R = call({ action: 'saveTermReports', token: O, courseId: c.id, term: 'Semester 1 2027/2028', rows: [{ student_id: rafa.id, mark: '88,5', grade: 'A', comment: 'Bagus' }] });
+  assert.strictEqual(R[0].mark, 88.5);
+  const RT = call({ action: 'adminResetPassword', token: O, id: rafa.id }).password;
+  const S = call({ action: 'login', username: 'rafa@mail.com', password: RT }).token;
+  assert.strictEqual(call({ action: 'data', token: S }).termReports.length, 0);
+  call({ action: 'publishTermReports', token: O, courseId: c.id, term: 'Semester 1 2027/2028', publish: true });
+  assert.strictEqual(call({ action: 'data', token: S }).termReports[0].comment, 'Bagus');
+  call({ action: 'saveTermReports', token: O, courseId: c.id, term: 'Semester 1 2027/2028', rows: [{ student_id: rafa.id, mark: 90, grade: 'A', comment: 'Sangat baik' }] });
+  assert.strictEqual(call({ action: 'data', token: O }).termReports.filter((r) => r.course_id === c.id).length, 1, 'report updated, not duplicated');
+  // club
+  const club = call({ action: 'saveCourse', token: O, course: { subject: 'Robotics Club', classes: '', kind: 'club' } });
+  assert.strictEqual(club.kind, 'club');
+  // diploma
+  fail({ action: 'saveDiplomaReq', token: Sari, req: { title: 'x' } });
+  const req = call({ action: 'saveDiplomaReq', token: O, req: { title: 'Jam pelayanan masyarakat', category: 'Service', target: 40, unit: 'jam' } });
+  fail({ action: 'saveDiplomaRecord', token: Sari, record: { req_id: req.id, student_id: rafa.id, value: 5 } });
+  call({ action: 'saveDiplomaRecord', token: O, record: { req_id: req.id, student_id: rafa.id, value: 12, evidence: 'https://x' } });
+  call({ action: 'saveDiplomaRecord', token: O, record: { req_id: req.id, student_id: rafa.id, value: 20 } });
+  const SD = call({ action: 'data', token: S });
+  assert.strictEqual(SD.diplomaRecords.length, 1); assert.strictEqual(SD.diplomaRecords[0].value, 20);
+  // cards
+  fail({ action: 'giveCards', token: Sari, studentIds: [rafa.id], card: { type: 'green' } });
+  const cards = call({ action: 'giveCards', token: O, studentIds: [rafa.id], card: { type: 'red', category: 'Terlambat', points: -2, note: 'Masuk 15 menit setelah bel' } });
+  assert.strictEqual(cards[0].points, 2, 'points stored positive, type decides sign');
+  call({ action: 'giveCards', token: O, studentIds: [rafa.id], card: { type: 'green', category: 'Membantu teman', points: 3 } });
+  const myCards = call({ action: 'data', token: S }).cards;
+  assert.strictEqual(myCards.length, 2); assert.strictEqual(myCards[0].by_name, 'Muhammad Afta Jadid');
+  fail({ action: 'deleteCard', token: Sari, id: cards[0].id });
+  call({ action: 'deleteCard', token: O, id: cards[0].id });
+  // active term
+  fail({ action: 'setActiveTerm', token: Sari, term: 'x' });
+  call({ action: 'setActiveTerm', token: O, term: 'Semester 1 - 2027/2028' });
+  assert.strictEqual(call({ action: 'data', token: S }).activeTerm, 'Semester 1 - 2027/2028');
+  console.log('backend v4: all checks passed');
+}
+
+// ---------- v5: chat ----------
+{
+  rt.props.SCHEMA_VERSION = '4';
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  const users = call({ action: 'adminUsers', token: O });
+  const rafa = users.find((u) => u.email === 'rafa@mail.com');
+  const pw = call({ action: 'adminResetPassword', token: O, id: rafa.id }).password;
+  const S = call({ action: 'login', username: 'rafa@mail.com', password: pw }).token;
+  // another student in same course
+  const D = call({ action: 'data', token: O });
+  const c = D.courses.find((x) => x.classes === '7 A');
+  const st2 = call({ action: 'register', name: 'Nina', email: 'nina@mail.com', password: 'nina123' });
+  call({ action: 'joinCourse', token: st2.token, code: c.code });
+  const nina = st2.user;
+  // course chat exists for members only
+  const L = call({ action: 'chatList', token: S });
+  const cc = L.chats.find((x) => x.id === 'course_' + c.id);
+  assert.ok(cc, 'student sees course group chat');
+  assert.ok(!call({ action: 'chatList', token: Sari }).chats.some((x) => x.id === cc.id), 'non-member teacher does not see it');
+  // contacts: student can DM teacher, not other student by default
+  assert.ok(L.contacts.some((u) => u.role === 'teacher'));
+  assert.ok(!L.contacts.some((u) => u.id === nina.id), 'student-to-student DM off by default');
+  fail({ action: 'chatSend', token: S, toUserId: nina.id, text: 'hai' });
+  call({ action: 'setChatPolicy', token: O, allow: true });
+  assert.ok(call({ action: 'chatList', token: S }).contacts.some((u) => u.id === nina.id));
+  call({ action: 'setChatPolicy', token: O, allow: false });
+  // DM student -> teacher (owner), reply, react, edit, delete, read receipts
+  const ownerId = users.find((u) => u.owner).id;
+  const m1 = call({ action: 'chatSend', token: S, toUserId: ownerId, text: 'Pak, izin bertanya @Muhammad' });
+  const dmId = m1.chatId;
+  assert.strictEqual(call({ action: 'chatSend', token: S, toUserId: ownerId, text: 'lagi' }).chatId, dmId, 'same DM reused');
+  assert.strictEqual(call({ action: 'chatUnread', token: O }).unread, 2);
+  const open = call({ action: 'chatOpen', token: O, chatId: dmId });
+  assert.strictEqual(open.messages.length, 2);
+  assert.strictEqual(call({ action: 'chatUnread', token: O }).unread, 0, 'opening marks read');
+  assert.ok(call({ action: 'chatOpen', token: S, chatId: dmId }).reads[ownerId], 'sender sees read receipt');
+  const rep = call({ action: 'chatSend', token: O, chatId: dmId, text: 'Silakan', replyTo: m1.message.id });
+  assert.strictEqual(rep.message.reply_to, m1.message.id);
+  let r = call({ action: 'chatReact', token: S, id: rep.message.id, emoji: '👍' });
+  assert.deepStrictEqual(r.reactions['👍'], [rafa.id]);
+  r = call({ action: 'chatReact', token: S, id: rep.message.id, emoji: '👍' });
+  assert.ok(!r.reactions['👍'], 'reaction toggles off');
+  fail({ action: 'chatEdit', token: O, id: m1.message.id, text: 'x' });
+  assert.ok(call({ action: 'chatEdit', token: S, id: m1.message.id, text: 'Pak, izin bertanya' }).edited_at);
+  fail({ action: 'chatOpen', token: st2.token, chatId: dmId });
+  const del = call({ action: 'chatDelete', token: S, id: m1.message.id });
+  assert.strictEqual(del.deleted, true); assert.strictEqual(del.text, '');
+  // since: incremental
+  const since = new Date(Date.now() - 1000).toISOString();
+  call({ action: 'chatSend', token: O, chatId: dmId, text: 'Pesan baru' });
+  assert.ok(call({ action: 'chatOpen', token: S, chatId: dmId, since }).messages.some((m) => m.text === 'Pesan baru'));
+  // file in chat
+  const f = call({ action: 'chatSend', token: S, chatId: dmId, file: { name: 'foto.png', mime: 'image/png', data: Buffer.from('png').toString('base64') } });
+  assert.strictEqual(f.message.file.kind, 'image');
+  // course chat announcement mode + moderation + pin
+  call({ action: 'chatSend', token: S, chatId: cc.id, text: 'Halo semua' });
+  fail({ action: 'chatSettings', token: S, chatId: cc.id, onlyAdmins: true });
+  call({ action: 'chatSettings', token: O, chatId: cc.id, onlyAdmins: true });
+  fail({ action: 'chatSend', token: S, chatId: cc.id, text: 'boleh?' });
+  const ann = call({ action: 'chatSend', token: O, chatId: cc.id, text: 'Pengumuman' });
+  fail({ action: 'chatPin', token: S, id: ann.message.id, pin: true });
+  call({ action: 'chatPin', token: O, id: ann.message.id, pin: true });
+  assert.strictEqual(call({ action: 'chatOpen', token: S, chatId: cc.id }).pinned.length, 1);
+  const studentMsg = call({ action: 'chatOpen', token: O, chatId: cc.id }).messages.find((m) => m.text === 'Halo semua');
+  call({ action: 'chatDelete', token: O, id: studentMsg.id }); // teacher moderates
+  // groups
+  fail({ action: 'chatCreateGroup', token: S, title: 'x', members: [ownerId] });
+  const g = call({ action: 'chatCreateGroup', token: O, title: 'Tim Robotik', members: [rafa.id, nina.id] });
+  assert.strictEqual(g.members.length, 3);
+  call({ action: 'chatSend', token: st2.token, chatId: g.id, text: 'Siap' });
+  call({ action: 'chatLeave', token: st2.token, chatId: g.id });
+  fail({ action: 'chatOpen', token: st2.token, chatId: g.id });
+  console.log('backend v5 (chat): all checks passed');
+}

@@ -51,7 +51,7 @@
 
   /* ---------------- courses page ---------------- */
   function coursesPage() {
-    const list = (D().courses || []).slice().sort((a, b) => (String(a.grade) + a.subject + a.classes).localeCompare(String(b.grade) + b.subject + b.classes));
+    const list = (D().courses || []).filter((c) => c.kind !== 'club').sort((a, b) => (String(a.grade) + a.subject + a.classes).localeCompare(String(b.grade) + b.subject + b.classes));
     const act = list.filter((c) => !c.archived), arch = list.filter((c) => c.archived);
     const card = (c) => `<a class="card ccard" href="#/c/${c.id}/stream"><div class="top2"><div class="ico">${subjIcon(c.subject)}</div><div><div class="s">${esc(c.subject)}</div><div class="muted small">${esc(c.classes)}${c.term ? ' · ' + esc(c.term) : ''}</div></div></div>
       <div class="small muted" style="margin-top:10px">${isT() ? `${Calc.courseStudents(c.id).length} ${t('students').toLowerCase()}${c.code ? ' · ' + icon('key') + ' ' + esc(c.code) : ''}` : esc(c.teacher_name || '')}</div>

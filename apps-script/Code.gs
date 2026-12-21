@@ -12,7 +12,7 @@
 
 var TABLES = {
   Users: ['id', 'role', 'username', 'email', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'status', 'admin', 'created_at'],
-  Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'code', 'created_at'],
+  Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'code', 'kind', 'created_at'],
   Enrollments: ['id', 'course_id', 'student_id', 'created_at'],
   Groups: ['id', 'course_id', 'name', 'members'],
   Posts: ['id', 'course_id', 'author_id', 'text', 'links', 'created_at'],
@@ -25,12 +25,20 @@ var TABLES = {
   Attendance: ['id', 'meeting_id', 'student_id', 'status', 'note'],
   Activity: ['id', 'course_id', 'text', 'created_at'],
   Timetable: ['id', 'course_id', 'day', 'period', 'start', 'end', 'room', 'created_at'],
-  Calendar: ['id', 'title', 'start', 'end', 'type', 'note', 'template', 'created_at']
+  Calendar: ['id', 'title', 'start', 'end', 'type', 'note', 'template', 'created_at'],
+  LessonPlans: ['id', 'course_id', 'title', 'date', 'week', 'duration', 'objectives', 'coverage', 'activities', 'assessment', 'resources', 'differentiation', 'reflection', 'status', 'created_at'],
+  TermReports: ['id', 'course_id', 'term', 'student_id', 'mark', 'grade', 'comment', 'published', 'updated_at'],
+  DiplomaReqs: ['id', 'title', 'category', 'description', 'target', 'unit', 'created_at'],
+  DiplomaRecords: ['id', 'req_id', 'student_id', 'value', 'evidence', 'note', 'updated_by', 'updated_at'],
+  Cards: ['id', 'student_id', 'type', 'category', 'points', 'note', 'course_id', 'by_id', 'date', 'created_at'],
+  Chats: ['id', 'type', 'title', 'course_id', 'members', 'admins', 'only_admins', 'created_by', 'last_at', 'created_at'],
+  Messages: ['id', 'chat_id', 'sender_id', 'text', 'file', 'reply_to', 'edited_at', 'deleted', 'pinned', 'reactions', 'updated_at', 'created_at'],
+  ChatReads: ['id', 'chat_id', 'user_id', 'last_read_at']
 };
-var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1 };
+var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1, activities: 1, admins: 1, reactions: 1 };
 var TOKEN_DAYS = 14;
 var OWNER_EMAIL = 'afta.jadid18@gmail.com'; // owner: admin + teacher, approves new teachers
-var SCHEMA_VERSION = '3';
+var SCHEMA_VERSION = '5';
 var MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /* ------------------------------------------------------------------ setup */
@@ -412,7 +420,7 @@ function route(b) {
   }
   var me = verify(b.token);
   var lock = null;
-  var reads = { me: 1, data: 1, thread: 1 };
+  var reads = { me: 1, data: 1, thread: 1, chatList: 1, chatUnread: 1 };
   if (!reads[b.action]) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
   try {
     if (b.action === 'me') return publicUser(me);
@@ -421,6 +429,8 @@ function route(b) {
     if (b.action === 'comment') return addComment(me, b);
     if (b.action === 'upload') return upload(me, b);
     if (b.action === 'changePassword') return changePassword(me, b);
+    if (CHAT[b.action]) return CHAT[b.action](me, b);
+    if (b.action === 'setChatPolicy') { if (!isAdmin(me)) throw new Error('Not allowed'); PropertiesService.getScriptProperties().setProperty('ALLOW_STUDENT_DM', b.allow ? 'true' : 'false'); return { allowStudentDm: !!b.allow }; }
     if (b.action === 'adminUsers' || b.action === 'adminUpdateUser' || b.action === 'adminResetPassword') {
       if (!isAdmin(me)) throw new Error('Not allowed');
       return { adminUsers: adminUsers, adminUpdateUser: adminUpdateUser, adminResetPassword: adminResetPassword }[b.action](me, b);
@@ -437,7 +447,10 @@ function route(b) {
       savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
       saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
       publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting, courseCode: courseCode,
-      saveSlot: saveSlot, deleteSlot: deleteSlot, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar
+      saveSlot: saveSlot, deleteSlot: deleteSlot, saveEvent: saveEvent, deleteEvent: deleteEvent, seedCalendar: seedCalendar,
+      saveLessonPlan: saveLessonPlan, deleteLessonPlan: deleteLessonPlan, saveTermReports: saveTermReports, publishTermReports: publishTermReports,
+      saveDiplomaReq: saveDiplomaReq, deleteDiplomaReq: deleteDiplomaReq, saveDiplomaRecord: saveDiplomaRecord,
+      giveCards: giveCards, deleteCard: deleteCard, setActiveTerm: setActiveTerm
     };
     if (!T[b.action]) throw new Error('Unknown action: ' + b.action);
     return T[b.action](me, b);
@@ -482,8 +495,31 @@ function teacherData(me) {
     attendance: rows('Attendance').filter(function (a) { return mids[a.meeting_id]; }).map(clean),
     activity: rows('Activity').filter(inC).slice(-300).map(clean),
     timetable: rows('Timetable').filter(inC).map(clean),
-    calendar: rows('Calendar').map(clean)
+    calendar: rows('Calendar').map(clean),
+    lessonPlans: rows('LessonPlans').filter(inC).map(clean),
+    termReports: rows('TermReports').filter(inC).map(clean),
+    diplomaReqs: rows('DiplomaReqs').map(clean),
+    diplomaRecords: rows('DiplomaRecords').map(clean),
+    cards: cardsFor(me, courses).map(clean),
+    activeTerm: activeTerm(),
+    teachers: rows('Users').filter(function (u) { return u.role === 'teacher'; }).map(function (u) { return { id: u.id, name: u.name }; })
   };
+}
+
+function activeTerm() { return PropertiesService.getScriptProperties().getProperty('ACTIVE_TERM') || ''; }
+
+function myStudentIds(me, courses) {
+  var cids = {};
+  (courses || rows('Courses').filter(function (c) { return c.teacher_id === me.id; })).forEach(function (c) { cids[c.id] = 1; });
+  var ids = {};
+  rows('Enrollments').forEach(function (e) { if (cids[e.course_id]) ids[e.student_id] = 1; });
+  return ids;
+}
+
+function cardsFor(me, courses) {
+  if (isAdmin(me)) return rows('Cards');
+  var ids = myStudentIds(me, courses);
+  return rows('Cards').filter(function (c) { return ids[c.student_id] || c.by_id === me.id; });
 }
 
 function isVisible(a) {
@@ -528,7 +564,12 @@ function studentData(me) {
     meetings: meetings.map(function (m) { return { id: m.id, course_id: m.course_id, date: m.date, period: m.period, topic: m.topic }; }),
     attendance: rows('Attendance').filter(function (a) { return a.student_id === me.id && mids[a.meeting_id]; }).map(clean),
     timetable: rows('Timetable').filter(function (t) { return cids[t.course_id]; }).map(clean),
-    calendar: rows('Calendar').map(clean)
+    calendar: rows('Calendar').map(clean),
+    termReports: rows('TermReports').filter(function (r) { return r.student_id === me.id && r.published === true; }).map(clean),
+    diplomaReqs: rows('DiplomaReqs').map(clean),
+    diplomaRecords: rows('DiplomaRecords').filter(function (r) { return r.student_id === me.id; }).map(clean),
+    cards: rows('Cards').filter(function (c) { return c.student_id === me.id; }).map(function (c) { var o = clean(c); o.by_name = (find('Users', c.by_id) || {}).name || ''; return o; }),
+    activeTerm: activeTerm()
   };
 }
 
@@ -538,9 +579,9 @@ function saveCourse(me, b) {
   var c = b.course || {};
   var data = {
     subject: String(c.subject || '').trim(), classes: String(c.classes || '').trim(), grade: c.grade || '',
-    term: c.term || '', kkm: Number(c.kkm) || 75, lessons_per_week: Number(c.lessons_per_week) || 0
+    term: c.term || '', kkm: Number(c.kkm) || 75, lessons_per_week: Number(c.lessons_per_week) || 0, kind: c.kind === 'club' ? 'club' : 'course'
   };
-  if (!data.subject || !data.classes) throw new Error('Subject and class are required.');
+  if (!data.subject || (!data.classes && data.kind !== 'club')) throw new Error('Subject and class are required.');
   if (c.id) { ownCourse(me, c.id); return clean(update('Courses', c.id, data)); }
   data.teacher_id = me.id; data.archived = false; data.weights = {}; data.code = uniqueCode();
   return clean(insert('Courses', data));
@@ -937,4 +978,326 @@ function seedCalendar(me, b) {
   ];
   insertMany('Calendar', list.map(function (r) { return { title: r[0], start: r[1], end: r[2], type: r[3], note: 'Template, ganti dengan kalender resmi sekolah', template: true }; }));
   return rows('Calendar').map(clean);
+}
+
+/* ------------------------------------------------------------ academics */
+
+function setActiveTerm(me, b) {
+  if (!isAdmin(me)) throw new Error('Not allowed');
+  PropertiesService.getScriptProperties().setProperty('ACTIVE_TERM', String(b.term || '').trim());
+  return { activeTerm: activeTerm() };
+}
+
+function saveLessonPlan(me, b) {
+  var p = b.plan || {};
+  ownCourse(me, p.course_id);
+  var data = {
+    course_id: p.course_id, title: String(p.title || '').trim(), date: String(p.date || ''), week: String(p.week || ''), duration: String(p.duration || ''),
+    objectives: String(p.objectives || ''), coverage: String(p.coverage || ''), activities: p.activities || [], assessment: String(p.assessment || ''),
+    resources: String(p.resources || ''), differentiation: String(p.differentiation || ''), reflection: String(p.reflection || ''),
+    status: p.status === 'final' ? 'final' : 'draft'
+  };
+  if (!data.title) throw new Error('Judul wajib diisi.');
+  if (p.id) { var cur = find('LessonPlans', p.id); if (!cur) throw new Error('Not found'); ownCourse(me, cur.course_id); return clean(update('LessonPlans', p.id, data)); }
+  return clean(insert('LessonPlans', data));
+}
+
+function deleteLessonPlan(me, b) {
+  var p = find('LessonPlans', b.id);
+  if (p) { ownCourse(me, p.course_id); remove('LessonPlans', b.id); }
+  return { ok: true };
+}
+
+function saveTermReports(me, b) {
+  ownCourse(me, b.courseId);
+  var term = String(b.term || '').trim();
+  if (!term) throw new Error('Isi nama periode rapor.');
+  var cur = {};
+  rows('TermReports').forEach(function (r) { if (r.course_id === b.courseId && r.term === term) cur[r.student_id] = r; });
+  var adds = [], patches = [];
+  (b.rows || []).forEach(function (x) {
+    var mark = x.mark === '' || x.mark == null ? '' : Number(String(x.mark).replace(',', '.'));
+    if (mark !== '' && isNaN(mark)) throw new Error('Nilai bukan angka: ' + x.mark);
+    var data = { mark: mark, grade: String(x.grade || ''), comment: String(x.comment || '').slice(0, 3000), updated_at: now() };
+    if (cur[x.student_id]) patches.push({ id: cur[x.student_id].id, patch: data });
+    else { data.course_id = b.courseId; data.term = term; data.student_id = x.student_id; data.published = false; adds.push(data); }
+  });
+  updateMany('TermReports', patches);
+  insertMany('TermReports', adds);
+  log(b.courseId, 'Term report saved: ' + term);
+  return rows('TermReports').filter(function (r) { return r.course_id === b.courseId; }).map(clean);
+}
+
+function publishTermReports(me, b) {
+  ownCourse(me, b.courseId);
+  var patches = rows('TermReports').filter(function (r) { return r.course_id === b.courseId && r.term === b.term; }).map(function (r) { return { id: r.id, patch: { published: !!b.publish } }; });
+  updateMany('TermReports', patches);
+  return { count: patches.length };
+}
+
+function saveDiplomaReq(me, b) {
+  if (!isAdmin(me)) throw new Error('Hanya admin yang bisa mengatur syarat Diploma Track.');
+  var r = b.req || {};
+  var data = { title: String(r.title || '').trim(), category: String(r.category || ''), description: String(r.description || ''), target: Number(r.target) || 1, unit: String(r.unit || '') };
+  if (!data.title) throw new Error('Judul wajib diisi.');
+  return clean(r.id ? update('DiplomaReqs', r.id, data) : insert('DiplomaReqs', data));
+}
+
+function deleteDiplomaReq(me, b) {
+  if (!isAdmin(me)) throw new Error('Not allowed');
+  removeWhere('DiplomaRecords', function (x) { return x.req_id === b.id; });
+  remove('DiplomaReqs', b.id);
+  return { ok: true };
+}
+
+function saveDiplomaRecord(me, b) {
+  var r = b.record || {};
+  if (!find('DiplomaReqs', r.req_id)) throw new Error('Requirement not found');
+  if (!isAdmin(me) && !myStudentIds(me)[r.student_id]) throw new Error('Siswa ini tidak ada di kelas Anda.');
+  var cur = rows('DiplomaRecords').filter(function (x) { return x.req_id === r.req_id && x.student_id === r.student_id; })[0];
+  var data = { req_id: r.req_id, student_id: r.student_id, value: Number(r.value) || 0, evidence: String(r.evidence || ''), note: String(r.note || ''), updated_by: me.id, updated_at: now() };
+  return clean(cur ? update('DiplomaRecords', cur.id, data) : insert('DiplomaRecords', data));
+}
+
+/* --------------------------------------------------- green / red cards */
+
+function giveCards(me, b) {
+  var c = b.card || {};
+  var type = c.type === 'red' ? 'red' : 'green';
+  var pts = Math.abs(Number(c.points) || 1);
+  var allowed = isAdmin(me) ? null : myStudentIds(me);
+  var ids = (b.studentIds || []).filter(function (id) { var u = find('Users', id); return u && u.role === 'student'; });
+  if (!ids.length) throw new Error('Pilih siswa dulu.');
+  ids.forEach(function (id) { if (allowed && !allowed[id]) throw new Error('Ada siswa yang tidak ada di kelas Anda.'); });
+  var list = ids.map(function (id) {
+    return { student_id: id, type: type, category: String(c.category || '').trim() || (type === 'green' ? 'Good habit' : 'Bad habit'), points: pts, note: String(c.note || '').slice(0, 1000), course_id: c.course_id || '', by_id: me.id, date: String(c.date || now().slice(0, 10)) };
+  });
+  insertMany('Cards', list);
+  return list.map(clean);
+}
+
+function deleteCard(me, b) {
+  var c = find('Cards', b.id);
+  if (!c) return { ok: true };
+  if (!isAdmin(me) && c.by_id !== me.id) throw new Error('Hanya pemberi kartu atau admin yang bisa menghapus.');
+  remove('Cards', b.id);
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------ chat */
+
+var CHAT = { chatList: chatList, chatUnread: chatUnread, chatOpen: chatOpen, chatSend: chatSend, chatEdit: chatEdit, chatDelete: chatDelete,
+  chatReact: chatReact, chatPin: chatPin, chatCreateGroup: chatCreateGroup, chatSettings: chatSettings, chatLeave: chatLeave };
+var EDIT_WINDOW_MS = 24 * 3600 * 1000;
+
+function allowStudentDm() { return PropertiesService.getScriptProperties().getProperty('ALLOW_STUDENT_DM') === 'true'; }
+
+function courseMembers(c) {
+  var ids = [c.teacher_id];
+  rows('Enrollments').forEach(function (e) { if (e.course_id === c.id) ids.push(e.student_id); });
+  return ids;
+}
+
+/** Every chat I can see, with members resolved (course chats follow the roster). */
+function myChats(me) {
+  var out = [];
+  rows('Courses').forEach(function (c) {
+    if (c.archived) return;
+    var m = courseMembers(c);
+    if (m.indexOf(me.id) < 0 && !(isAdmin(me) && false)) return;
+    var stored = find('Chats', 'course_' + c.id) || {};
+    out.push({ id: 'course_' + c.id, type: 'course', title: c.subject + (c.classes ? ' · ' + c.classes : ''), course_id: c.id, members: m, admins: [c.teacher_id],
+      only_admins: stored.only_admins === true, last_at: stored.last_at || c.created_at });
+  });
+  rows('Chats').forEach(function (ch) {
+    if (ch.type === 'course') return;
+    if ((ch.members || []).indexOf(me.id) >= 0) out.push(clean(ch));
+  });
+  return out;
+}
+
+function chatById(me, id) {
+  var ch = myChats(me).filter(function (c) { return c.id === id; })[0];
+  if (!ch) throw new Error('Chat tidak ditemukan.');
+  return ch;
+}
+
+/** People I may start a direct chat with. */
+function contacts(me) {
+  var users = rows('Users').filter(function (u) { return u.id !== me.id && u.active !== false && u.status !== 'pending' && u.status !== 'rejected'; });
+  if (isAdmin(me)) return users;
+  var mine = {};
+  rows('Courses').forEach(function (c) { var m = courseMembers(c); if (m.indexOf(me.id) >= 0) m.forEach(function (id) { mine[id] = 1; }); });
+  return users.filter(function (u) {
+    if (me.role === 'teacher') return u.role === 'teacher' || mine[u.id];
+    if (u.role === 'teacher') return mine[u.id];
+    return allowStudentDm() && mine[u.id];
+  });
+}
+
+function readMap(chatIds) {
+  var m = {};
+  rows('ChatReads').forEach(function (r) { if (chatIds[r.chat_id]) (m[r.chat_id] = m[r.chat_id] || {})[r.user_id] = r.last_read_at; });
+  return m;
+}
+
+function summarize(me, chats) {
+  var ids = {};
+  chats.forEach(function (c) { ids[c.id] = 1; });
+  var reads = readMap(ids);
+  var last = {}, unread = {};
+  rows('Messages').forEach(function (m) {
+    if (!ids[m.chat_id]) return;
+    if (!last[m.chat_id] || last[m.chat_id].created_at <= m.created_at) last[m.chat_id] = m;
+    var mine = (reads[m.chat_id] || {})[me.id] || '';
+    if (m.sender_id !== me.id && !m.deleted && m.created_at > mine) unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
+  });
+  return { last: last, unread: unread };
+}
+
+function chatList(me) {
+  var chats = myChats(me);
+  var sm = summarize(me, chats);
+  var names = {};
+  rows('Users').forEach(function (u) { names[u.id] = { name: u.name, role: u.role }; });
+  chats.forEach(function (c) {
+    var l = sm.last[c.id];
+    c.last = l ? { text: l.deleted ? '' : (l.text || (l.file ? '[' + (l.file.kind || 'file') + '] ' + l.file.name : '')), sender_id: l.sender_id, deleted: l.deleted === true, created_at: l.created_at } : null;
+    c.unread = sm.unread[c.id] || 0;
+    if (c.type === 'dm') { var other = (c.members || []).filter(function (id) { return id !== me.id; })[0]; c.title = (names[other] || {}).name || 'Chat'; c.peer = other; }
+    c.sort = l ? l.created_at : (c.last_at || '');
+  });
+  chats.sort(function (a, b) { return String(b.sort).localeCompare(String(a.sort)); });
+  return { chats: chats, users: names, contacts: contacts(me).map(function (u) { return { id: u.id, name: u.name, role: u.role, 'class': u['class'] || '' }; }), allowStudentDm: allowStudentDm() };
+}
+
+function chatUnread(me) {
+  var sm = summarize(me, myChats(me));
+  var n = 0;
+  Object.keys(sm.unread).forEach(function (k) { n += sm.unread[k]; });
+  return { unread: n };
+}
+
+function markRead(me, chatId) {
+  var r = rows('ChatReads').filter(function (x) { return x.chat_id === chatId && x.user_id === me.id; })[0];
+  if (r) update('ChatReads', r.id, { last_read_at: now() }); else insert('ChatReads', { chat_id: chatId, user_id: me.id, last_read_at: now() });
+}
+
+function chatOpen(me, b) {
+  var ch = chatById(me, b.chatId);
+  var all = rows('Messages').filter(function (m) { return m.chat_id === ch.id; }).sort(function (a, c) { return String(a.created_at).localeCompare(String(c.created_at)); });
+  var msgs = b.since ? all.filter(function (m) { return m.created_at > b.since || (m.updated_at && m.updated_at > b.since); }) : all.slice(-300);
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { markRead(me, ch.id); } finally { lock.releaseLock(); }
+  var ids = {}; ids[ch.id] = 1;
+  return { chat: ch, messages: msgs.map(msgOut), reads: readMap(ids)[ch.id] || {}, pinned: all.filter(function (m) { return m.pinned === true && !m.deleted; }).map(msgOut), total: all.length };
+}
+
+function msgOut(m) {
+  var o = clean(m);
+  if (o.deleted) { o.text = ''; o.file = null; }
+  return o;
+}
+
+function touch(ch) {
+  if (ch.type === 'course') {
+    var st = find('Chats', ch.id);
+    if (st) update('Chats', ch.id, { last_at: now() }); else insert('Chats', { id: ch.id, type: 'course', course_id: ch.course_id, title: ch.title, only_admins: false, last_at: now() });
+  } else update('Chats', ch.id, { last_at: now() });
+}
+
+function chatSend(me, b) {
+  var ch;
+  if (b.chatId) ch = chatById(me, b.chatId);
+  else if (b.toUserId) {
+    if (!contacts(me).some(function (u) { return u.id === b.toUserId; })) throw new Error('Anda tidak bisa mengirim pesan ke pengguna ini.');
+    ch = rows('Chats').filter(function (c) { return c.type === 'dm' && (c.members || []).length === 2 && c.members.indexOf(me.id) >= 0 && c.members.indexOf(b.toUserId) >= 0; })[0];
+    if (!ch) ch = insert('Chats', { type: 'dm', title: '', members: [me.id, b.toUserId], admins: [], only_admins: false, created_by: me.id, last_at: now() });
+    ch = clean(ch);
+  } else throw new Error('No chat');
+  if (ch.only_admins && (ch.admins || []).indexOf(me.id) < 0 && !isAdmin(me)) throw new Error('Hanya admin grup yang bisa mengirim pesan di sini.');
+  var text = String(b.text || '').slice(0, 4000);
+  var file = null;
+  if (b.file) { file = saveFile(b.file.name, b.file.mime, b.file.data); file.kind = b.file.kind || (/^image\//.test(b.file.mime) ? 'image' : /^audio\//.test(b.file.mime) ? 'audio' : 'file'); file.mime = b.file.mime; }
+  if (!text.trim() && !file) throw new Error('Pesan kosong.');
+  if (b.replyTo && !rows('Messages').some(function (m) { return m.id === b.replyTo && m.chat_id === ch.id; })) b.replyTo = '';
+  var m = insert('Messages', { chat_id: ch.id, sender_id: me.id, text: text, file: file, reply_to: b.replyTo || '', deleted: false, pinned: false, reactions: {} });
+  touch(ch);
+  markRead(me, ch.id);
+  return { message: msgOut(m), chatId: ch.id };
+}
+
+function ownMsg(me, id) {
+  var m = find('Messages', id);
+  if (!m) throw new Error('Pesan tidak ditemukan.');
+  var ch = chatById(me, m.chat_id);
+  return { m: m, ch: ch };
+}
+
+function chatEdit(me, b) {
+  var x = ownMsg(me, b.id);
+  if (x.m.sender_id !== me.id) throw new Error('Hanya pengirim yang bisa mengedit.');
+  if (Date.now() - new Date(x.m.created_at).getTime() > EDIT_WINDOW_MS) throw new Error('Pesan hanya bisa diedit dalam 24 jam.');
+  return msgOut(update('Messages', b.id, { text: String(b.text || '').slice(0, 4000), edited_at: now(), updated_at: now() }));
+}
+
+function chatDelete(me, b) {
+  var x = ownMsg(me, b.id);
+  var mod = (x.ch.admins || []).indexOf(me.id) >= 0 || isAdmin(me);
+  if (x.m.sender_id !== me.id && !mod) throw new Error('Tidak bisa menghapus pesan orang lain.');
+  return msgOut(update('Messages', b.id, { deleted: true, pinned: false, updated_at: now() }));
+}
+
+function chatReact(me, b) {
+  var x = ownMsg(me, b.id);
+  var r = x.m.reactions || {};
+  var e = String(b.emoji || '').slice(0, 8);
+  if (!e) throw new Error('No emoji');
+  r[e] = r[e] || [];
+  var i = r[e].indexOf(me.id);
+  if (i >= 0) r[e].splice(i, 1); else r[e].push(me.id);
+  if (!r[e].length) delete r[e];
+  return msgOut(update('Messages', b.id, { reactions: r, updated_at: now() }));
+}
+
+function chatPin(me, b) {
+  var x = ownMsg(me, b.id);
+  var mod = x.ch.type === 'dm' || (x.ch.admins || []).indexOf(me.id) >= 0 || isAdmin(me);
+  if (!mod) throw new Error('Hanya admin grup yang bisa menyematkan pesan.');
+  return msgOut(update('Messages', b.id, { pinned: !!b.pin, updated_at: now() }));
+}
+
+function chatCreateGroup(me, b) {
+  if (me.role !== 'teacher') throw new Error('Hanya guru yang bisa membuat grup.');
+  var ok = {};
+  contacts(me).forEach(function (u) { ok[u.id] = 1; });
+  var members = [me.id].concat((b.members || []).filter(function (id) { return ok[id] && id !== me.id; }));
+  if (members.length < 2) throw new Error('Pilih anggota grup.');
+  var title = String(b.title || '').trim();
+  if (!title) throw new Error('Nama grup wajib diisi.');
+  return clean(insert('Chats', { type: 'group', title: title, members: members, admins: [me.id], only_admins: !!b.onlyAdmins, created_by: me.id, last_at: now() }));
+}
+
+function chatSettings(me, b) {
+  var ch = chatById(me, b.chatId);
+  if ((ch.admins || []).indexOf(me.id) < 0 && !isAdmin(me)) throw new Error('Hanya admin grup.');
+  if (ch.type === 'course') {
+    var st = find('Chats', ch.id);
+    var patch = { only_admins: !!b.onlyAdmins };
+    if (st) update('Chats', ch.id, patch); else insert('Chats', { id: ch.id, type: 'course', course_id: ch.course_id, title: ch.title, only_admins: !!b.onlyAdmins, last_at: now() });
+    return chatById(me, ch.id);
+  }
+  var p = {};
+  if ('onlyAdmins' in b) p.only_admins = !!b.onlyAdmins;
+  if (b.title) p.title = String(b.title).trim();
+  if (b.addMembers) { var ok = {}; contacts(me).forEach(function (u) { ok[u.id] = 1; }); p.members = ch.members.concat(b.addMembers.filter(function (id) { return ok[id] && ch.members.indexOf(id) < 0; })); }
+  if (b.removeMember) p.members = (p.members || ch.members).filter(function (id) { return id !== b.removeMember; });
+  return clean(update('Chats', ch.id, p));
+}
+
+function chatLeave(me, b) {
+  var ch = chatById(me, b.chatId);
+  if (ch.type !== 'group') throw new Error('Hanya bisa keluar dari grup.');
+  update('Chats', ch.id, { members: ch.members.filter(function (id) { return id !== me.id; }), admins: (ch.admins || []).filter(function (id) { return id !== me.id; }) });
+  return { ok: true };
 }

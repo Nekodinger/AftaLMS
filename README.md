@@ -64,13 +64,24 @@ Commit dan push. Vercel akan men-deploy ulang. Sebelum itu, URL juga bisa diisi 
 | Jurnal | Jurnal mengajar per pertemuan, penanda jurnal kosong |
 | Siswa | Roster, tambah/keluarkan, reset PIN, grup (dipakai di "Ditujukan ke") |
 | Course 360 | Status At risk/Watch/On track dari pita A (absen), C (nilai vs KKM), E (tugas tidak dikumpulkan); temuan; daftar tindak lanjut (siswa berisiko, kiriman belum dinilai, pesan belum dibalas >2 hari, jurnal kosong, pertemuan tanpa presensi, nilai belum terbit, bobot belum diatur); tabel siswa dengan detail per siswa; tabel penilaian; mengajar & topik terlemah; kelas paralel; aktivitas terbaru |
+| Header | Logo + nama sekolah, cari (Ctrl K), chip semester aktif (admin bisa ganti) + bahasa, ikon chat dengan jumlah belum dibaca, lonceng notifikasi, menu akun. Menu: Dashboard, Siswa (hanya admin), Kelas ▾, Akademik ▾, Kalender ▾, Kartu, Chat |
+| Rencana Pembelajaran | Per kelas: Objectives and Coverage ("I can…"), langkah kegiatan guru/siswa dengan menit, asesmen, sumber, diferensiasi, refleksi, draf/final, duplikat, cetak |
+| Rapor (Term Reports) | Per kelas + semester: isi nilai dari prediksi gradebook, predikat A–E otomatis, saran komentar per siswa, simpan, terbitkan ke siswa, cetak per siswa |
+| Diploma Track | Admin menentukan syarat (target + satuan); guru/admin mencatat capaian dan bukti; siswa melihat progres |
+| Klub / Ekskul | Kelas jenis "club": stream, anggota, presensi, nilai (predikat + komentar lewat Rapor) |
+| Kartu hijau & merah | Kartu hijau = kebiasaan baik (reward), merah = kebiasaan buruk (konsekuensi), dengan poin, kategori siap pakai, beri ke banyak siswa sekaligus, papan poin (hijau − merah), riwayat per siswa; siswa melihat kartunya sendiri |
+| Chat | Chat kelas otomatis (anggota = roster), chat pribadi guru–siswa, grup buatan guru, mode pengumuman (hanya admin kirim), balas/kutip, reaksi emoji, edit (24 jam), hapus untuk semua, sematkan, info dibaca ✓/✓✓, foto + keterangan, file, pesan suara, seret-lepas/tempel gambar, @sebut nama, *tebal* _miring_ ~coret~, cari di chat, draf tersimpan, filter belum dibaca. Admin bisa mengizinkan chat pribadi antarsiswa (default mati) |
 | Admin | Persetujuan pendaftaran guru, daftar semua akun, ubah peran, admin, nonaktifkan, reset password |
 | Ctrl+K | Cari menu, kelas (per tab), penilaian, dan siswa dari halaman mana pun |
 | Portal siswa | Daftar tugas, kumpul link/file/teks, batalkan pengumpulan, komentar privat, nilai terbit, presensi |
 
+## Memperbarui backend
+
+Setiap kali `apps-script/Code.gs` berubah: buka proyek Apps Script → tempel isi `Code.gs` yang baru → Simpan → **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. URL `/exec` tetap sama. Tab Sheets yang baru dibuat otomatis pada permintaan pertama. Chat diperbarui dengan polling (4 detik saat halaman chat terbuka, 30 detik untuk lencana).
+
 ## Data di Google Sheets
 
-Setiap tab adalah satu tabel: `Users, Courses, Enrollments, Groups, Posts, Topics, Assessments, Submissions, Scores, Comments, Meetings, Attendance, Activity`. Data bisa dibaca dan dicadangkan langsung dari Sheets (File → Make a copy). Hindari mengedit kolom `id` secara manual.
+Setiap tab adalah satu tabel: `Users, Courses, Enrollments, Groups, Posts, Topics, Assessments, Submissions, Scores, Comments, Meetings, Attendance, Activity, Timetable, Calendar, LessonPlans, TermReports, DiplomaReqs, DiplomaRecords, Cards, Chats, Messages, ChatReads`. Tab baru dibuat otomatis saat versi skema berubah. Data bisa dibaca dan dicadangkan langsung dari Sheets (File → Make a copy). Hindari mengedit kolom `id` secara manual.
 
 ## Keamanan
 

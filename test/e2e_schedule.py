@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     for cls in ['7 A', '8 B']:
         o.click('#new'); o.fill('#f-sub', 'Informatika'); o.fill('#f-cls', cls); o.fill('#f-grade', cls[0]); o.click('#f-save'); o.wait_for_selector('.mback', state='detached')
     check(o.locator('.menubar a:has-text("7 A")').count() == 0, 'courses no longer listed one by one in the header')
-    o.click('#cmenu'); o.wait_for_selector('.cdrop')
+    o.click('#m-courses'); o.wait_for_selector('.cdrop')
     check(o.locator('.cdrop a:has-text("7 A")').count() == 1 and o.locator('.cdrop a:has-text("8 B")').count() == 1, 'Kelas dropdown lists the courses taught')
     o.screenshot(path='shots/v3_dropdown.png')
     o.click('.cdrop a:has-text("Lihat semua")'); o.wait_for_selector('.hero h1')
