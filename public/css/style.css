@@ -16,7 +16,38 @@ a:hover { text-decoration: underline; }
 h1, h2, h3 { margin: 0 0 .5em; line-height: 1.25; color: var(--ink); }
 h1 { font-size: 24px; font-weight: 700; } h2 { font-size: 18px; font-weight: 700; } h3 { font-size: 15px; font-weight: 700; }
 svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.boot { padding: 40px; color: var(--muted); }
+/* ---------- loading ---------- */
+.boot { min-height: 60vh; display: grid; place-items: center; padding: 40px 20px; color: var(--muted); }
+#app > .boot { min-height: 100vh; background: radial-gradient(circle at 50% 35%, #f3eefe, var(--bg) 60%); }
+.bl { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.orb { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
+.orb .logo { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #734dc1, #9463f7); color: #fff; font-weight: 800; font-size: 22px; display: grid; place-items: center; box-shadow: 0 8px 22px rgba(115,77,193,.35); animation: breathe 1.6s ease-in-out infinite; }
+.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 4px solid transparent; border-top-color: #9463f7; border-right-color: rgba(148,99,247,.35); animation: spin 1s linear infinite; }
+.orb .ring.r2 { inset: 9px; border-top-color: #16a34a; border-right-color: transparent; border-bottom-color: rgba(220,38,38,.55); animation-duration: 1.6s; animation-direction: reverse; }
+.bt { font-weight: 800; letter-spacing: .12em; color: var(--pri-d); }
+.bar { width: 180px; height: 5px; border-radius: 99px; background: #e9e2fb; overflow: hidden; }
+.bar span { display: block; width: 40%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #9463f7, #734dc1); animation: slide 1.2s ease-in-out infinite; }
+.bmsg { font-size: 13.5px; min-height: 20px; }
+.bmsg.in { animation: fadeup .35s ease; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(.9); } }
+@keyframes slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+@keyframes fadeup { from { opacity: 0; transform: translateY(6px); } }
+.spin { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--pri-2); border-top-color: var(--pri); animation: spin .8s linear infinite; flex: none; }
+.spin.sm { width: 14px; height: 14px; border-width: 2px; border-color: rgba(255,255,255,.45); border-top-color: currentColor; }
+button:not(.pri) .spin.sm { border-color: var(--pri-2); border-top-color: var(--pri); }
+button.busy { cursor: progress; opacity: .85; }
+.ld { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; padding: 10px 0; }
+.sk { display: flex; gap: 12px; align-items: center; padding: 12px 14px; }
+.skc { width: 42px; height: 42px; border-radius: 50%; flex: none; }
+.skl { flex: 1; display: flex; flex-direction: column; gap: 8px; } .skl i { display: block; height: 10px; border-radius: 6px; }
+.skc, .skl i { background: linear-gradient(90deg, #eef0f4 25%, #f8f9fb 50%, #eef0f4 75%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+#topbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 100; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .2s; }
+#topbar::before { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; background: linear-gradient(90deg, transparent, #fde68a, #fff, #fde68a, transparent); animation: slide 1s ease-in-out infinite; }
+html.net #topbar { opacity: 1; }
+html.net body { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .orb .ring, .orb .logo, .bar span, .spin, .skc, .skl i, #topbar::before { animation-duration: 3s; } }
 .muted { color: var(--muted); } .small { font-size: 12.5px; } .nowrap { white-space: nowrap; }
 .right { text-align: right; } .center { text-align: center; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }

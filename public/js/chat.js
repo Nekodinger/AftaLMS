@@ -63,8 +63,8 @@
         <button class="sm" id="cnew" title="${L('Chat baru', 'New chat')}">${icon('edit')}</button>${S.user.role === 'teacher' ? `<button class="sm" id="cgrp" title="${L('Grup baru', 'New group')}">${icon('users')}+</button>` : ''}${S.user.admin ? `<button class="sm" id="cpol" title="${L('Pengaturan chat', 'Chat settings')}">${icon('settings')}</button>` : ''}</div>
         <div class="clsearch"><input id="cls" placeholder="${L('Cari atau mulai chat baru', 'Search or start a new chat')}"></div>
         <div class="clfilt"><button class="chip on" data-f="">${L('Semua', 'All')}</button><button class="chip" data-f="unread">${L('Belum dibaca', 'Unread')}</button><button class="chip" data-f="dm">${L('Pribadi', 'Direct')}</button><button class="chip" data-f="grp">${L('Kelas & grup', 'Classes & groups')}</button></div>
-        <div id="cl" class="cls"><div class="muted small" style="padding:16px">…</div></div></aside>
-      <section class="cpane" id="cp">${id ? '<div class="muted" style="padding:20px">…</div>' : `<div class="cempty">${icon('chat')}<h3>AftaLMS Chat</h3><p class="muted">${L('Pilih percakapan, atau mulai chat baru dengan guru atau siswa di kelasmu.', 'Pick a conversation, or start a new chat with a teacher or classmate.')}</p></div>`}</section></div>`, 'chat');
+        <div id="cl" class="cls">${App.skeleton(6, true)}</div></aside>
+      <section class="cpane" id="cp">${id ? App.loader(L('Membuka percakapan…', 'Opening conversation…')) : `<div class="cempty">${icon('chat')}<h3>AftaLMS Chat</h3><p class="muted">${L('Pilih percakapan, atau mulai chat baru dengan guru atau siswa di kelasmu.', 'Pick a conversation, or start a new chat with a teacher or classmate.')}</p></div>`}</section></div>`, 'chat');
     if (mobile && id) document.body.classList.add('chatfull'); else document.body.classList.remove('chatfull');
     $('#cnew').onclick = newChat;
     const g = $('#cgrp'); if (g) g.onclick = () => groupForm();

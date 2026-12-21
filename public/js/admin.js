@@ -28,7 +28,7 @@
 
   async function coursesPage() {
     if (!S.user.admin) { location.hash = '#/'; return; }
-    Teacher.shell(`${head()}${tabs('courses')}<div class="card"><p class="muted">…</p></div>`, 'admin');
+    Teacher.shell(`${head()}${tabs('courses')}<div class="card">${App.skeleton(5)}</div>`, 'admin');
     let list;
     try { list = await api('adminCourses'); } catch (e) { $('#main .card').innerHTML = `<p style="color:var(--bad)">${esc(e.message)}</p>`; return; }
     const f = App.LS.get('admcf', 'active');

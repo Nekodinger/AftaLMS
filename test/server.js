@@ -11,6 +11,7 @@ rt.run('setup');
 rt.run('createTeacher');
 if (process.argv.includes('--seed')) fs.writeFileSync(path.join(__dirname, '.demo.json'), JSON.stringify(require('./seed')(rt)));
 
+globalThis.DELAY = Number((process.argv.find((a) => a.startsWith('--delay=')) || '=0').split('=')[1]);
 const PUB = path.join(__dirname, '..', 'public');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
@@ -18,12 +19,12 @@ http.createServer((req, res) => {
   if (req.method === 'POST' && req.url.startsWith('/exec')) {
     let body = '';
     req.on('data', (c) => (body += c));
-    req.on('end', () => {
+    req.on('end', () => setTimeout(() => {
       let out;
       try { out = rt.run('doPost', { postData: { contents: body } }).getContent(); } catch (e) { out = JSON.stringify({ ok: false, error: String(e) }); }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(out);
-    });
+    }, globalThis.DELAY || 0));
     return;
   }
   let p = decodeURIComponent(req.url.split('?')[0]);

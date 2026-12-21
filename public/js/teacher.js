@@ -552,7 +552,7 @@
   }
   function bindThread(root, aid, sid) {
     const box = $('.thread', root);
-    const load = async () => { box.innerHTML = `<p class="muted small">…</p>`; box.innerHTML = threadHtml(await api('thread', { assessmentId: aid, studentId: sid })); };
+    const load = async () => { box.innerHTML = App.spinner(); box.innerHTML = threadHtml(await api('thread', { assessmentId: aid, studentId: sid })); };
     load();
     $('.csend', root).onclick = (e) => busy(e.target, async () => {
       const text = $('.ctext', root).value.trim();

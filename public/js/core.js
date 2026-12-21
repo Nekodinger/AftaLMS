@@ -155,7 +155,35 @@
 
   /* ---------- API ---------- */
   const apiUrl = () => CFG.API || LS.get('api', '') || '';
+  /* ---------- loading indicators ---------- */
+  const QUIET = { chatUnread: 1, chatList: 1, info: 1 };
+  let pending = 0;
+  function netStart() { pending++; document.documentElement.classList.add('net'); }
+  function netEnd() { pending = Math.max(0, pending - 1); if (!pending) document.documentElement.classList.remove('net'); }
+  const MSGS = () => (lang === 'id'
+    ? ['Menyiapkan kelas…', 'Mengambil nilai dan tugas…', 'Menyusun jadwal hari ini…', 'Menghitung presensi…', 'Merapikan papan poin…', 'Menyeduh kopi untuk guru ☕', 'Hampir selesai…', 'Tips: tekan Ctrl K untuk mencari apa saja']
+    : ['Getting your classes…', 'Fetching marks and tasks…', "Building today's timeline…", 'Counting the register…', 'Tidying the leaderboard…', 'Brewing coffee for teachers ☕', 'Almost there…', 'Tip: press Ctrl K to search anything']);
+  /** Full-area loader with spinner, shimmer bar and rotating messages. */
+  function loader(text) {
+    return `<div class="boot"><div class="bl"><div class="orb"><span class="ring"></span><span class="ring r2"></span><span class="logo">A</span></div><div class="bar"><span></span></div><div class="bmsg" data-rot>${esc(text || MSGS()[0])}</div></div></div>`;
+  }
+  /** Small inline spinner with text. */
+  const spinner = (text) => `<div class="ld"><span class="spin"></span>${esc(text || (lang === 'id' ? 'Memuat…' : 'Loading…'))}</div>`;
+  /** Skeleton rows (shimmer) for lists. */
+  const skeleton = (n, avatar) => Array.from({ length: n || 4 }, (_, i) => `<div class="sk">${avatar ? '<span class="skc"></span>' : ''}<span class="skl"><i style="width:${55 + ((i * 17) % 35)}%"></i><i style="width:${30 + ((i * 23) % 40)}%"></i></span></div>`).join('');
+  setInterval(() => {
+    document.querySelectorAll('[data-rot], #bmsg').forEach((el) => {
+      const list = MSGS(); const i = (Number(el.dataset.i || 0) + 1) % list.length;
+      el.dataset.i = i; el.classList.remove('in'); void el.offsetWidth; el.textContent = list[i]; el.classList.add('in');
+    });
+  }, 1700);
+
   async function api(action, params) {
+    const quiet = QUIET[action] || (action === 'chatOpen' && params && params.since);
+    if (!quiet) netStart();
+    try { return await apiRaw(action, params); } finally { if (!quiet) netEnd(); }
+  }
+  async function apiRaw(action, params) {
     const url = apiUrl();
     if (!url) throw new Error(lang === 'id' ? 'URL Apps Script belum diisi.' : 'Apps Script URL is not set.');
     const body = Object.assign({ action, token: LS.get('token', '') }, params || {});
@@ -268,10 +296,10 @@
       $('[data-close]', m.el).addEventListener('click', () => resolve(false));
     });
   }
-  async function busy(btn, fn) {
+  async function busy(btn, fn, label) {
     const old = btn ? btn.innerHTML : '';
-    if (btn) { btn.disabled = true; btn.innerHTML = t('saving'); }
-    try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (btn) { btn.disabled = false; btn.innerHTML = old; } }
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = `<span class="spin sm"></span>${label || t('saving')}`; }
+    try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (btn) { btn.disabled = false; btn.classList.remove('busy'); btn.innerHTML = old; } }
   }
 
   /* ---------- state ---------- */
@@ -317,6 +345,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();

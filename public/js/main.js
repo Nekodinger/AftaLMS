@@ -41,7 +41,7 @@
     $$('[data-l]').forEach((b) => (b.onclick = () => { App.setLang(b.dataset.l); authPage(mode); }));
     $$('[data-mode]').forEach((b) => (b.onclick = () => authPage(b.dataset.mode)));
     const done = async (r) => { LS.set('token', r.token); await App.load(); location.hash = '#/'; render(); };
-    if (mode === 'login') $('#af').onsubmit = (e) => { e.preventDefault(); busy($('#go'), async () => done(await api('login', { username: $('#u').value.trim(), password: $('#p').value }))); };
+    if (mode === 'login') $('#af').onsubmit = (e) => { e.preventDefault(); busy($('#go'), async () => done(await api('login', { username: $('#u').value.trim(), password: $('#p').value })), L('Masuk…', 'Signing in…')); };
     if (mode === 'register') {
       $$('[name=rr]').forEach((r) => (r.onchange = () => {
         const tch = $('[name=rr]:checked').value === 'teacher';
@@ -59,7 +59,7 @@
             return;
           }
           await done(r);
-        });
+        }, L('Mendaftar…', 'Signing up…'));
       };
     }
     if (mode === 'forgot') {
@@ -74,7 +74,7 @@
             return;
           }
           await done(await api('resetPassword', { email: $('#fe').value.trim(), code: $('#fc').value.trim(), password: $('#fp').value }));
-        });
+        }, L('Memproses…', 'Working…'));
       };
     }
   }
@@ -133,7 +133,7 @@
   async function need() {
     if (!LS.get('token', '')) { location.hash = '#/login'; return false; }
     if (!S.data) {
-      $('#app').innerHTML = '<div class="boot">…</div>';
+      $('#app').innerHTML = App.loader();
       try { await App.load(); } catch (e) { toast(e.message, true); if (!LS.get('token', '')) return false; $('#app').innerHTML = `<div class="boot">${esc(e.message)} <a href="#/login">${t('login')}</a></div>`; return false; }
     }
     return true;
