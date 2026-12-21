@@ -1,0 +1,729 @@
+/**
+ * AftaLMS backend (Google Apps Script + Google Sheets + Google Drive)
+ *
+ * Deploy: Extensions > Apps Script in a new Google Sheet, paste this file,
+ * run setup() once, then Deploy > New deployment > Web app
+ * (Execute as: Me, Who has access: Anyone). Put the /exec URL in public/js/config.js.
+ *
+ * All requests are POST with Content-Type text/plain and a JSON body:
+ *   { action: "login", username, password }
+ *   { action: "...", token, ...params }
+ */
+
+var TABLES = {
+  Users: ['id', 'role', 'username', 'name', 'nis', 'class', 'pass_hash', 'salt', 'active', 'created_at'],
+  Courses: ['id', 'teacher_id', 'subject', 'classes', 'grade', 'term', 'kkm', 'lessons_per_week', 'weights', 'archived', 'created_at'],
+  Enrollments: ['id', 'course_id', 'student_id', 'created_at'],
+  Groups: ['id', 'course_id', 'name', 'members'],
+  Posts: ['id', 'course_id', 'author_id', 'text', 'links', 'created_at'],
+  Topics: ['id', 'course_id', 'title', 'date', 'description', 'resources', 'published', 'created_at'],
+  Assessments: ['id', 'course_id', 'title', 'type', 'max_score', 'topic_id', 'instructions', 'resources', 'assign', 'publish_mode', 'published_at', 'deadline_at', 'require_submit', 'created_at'],
+  Submissions: ['id', 'assessment_id', 'student_id', 'items', 'submitted_at', 'late', 'status'],
+  Scores: ['id', 'assessment_id', 'student_id', 'score', 'published', 'graded_at'],
+  Comments: ['id', 'assessment_id', 'student_id', 'author_id', 'text', 'file', 'created_at'],
+  Meetings: ['id', 'course_id', 'date', 'period', 'topic', 'journal', 'created_at'],
+  Attendance: ['id', 'meeting_id', 'student_id', 'status', 'note'],
+  Activity: ['id', 'course_id', 'text', 'created_at']
+};
+var JSON_COLS = { weights: 1, links: 1, resources: 1, assign: 1, items: 1, file: 1, members: 1 };
+var TOKEN_DAYS = 14;
+var MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+/* ------------------------------------------------------------------ setup */
+
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(TABLES).forEach(function (name) {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+    var head = TABLES[name];
+    var cur = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
+    head.forEach(function (h) { if (cur.indexOf(h) < 0) cur.push(h); });
+    sh.getRange(1, 1, 1, cur.length).setValues([cur]);
+    sh.setFrozenRows(1);
+  });
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SECRET')) props.setProperty('SECRET', Utilities.getUuid() + Utilities.getUuid());
+  if (!props.getProperty('FOLDER_ID')) {
+    var folder = DriveApp.createFolder('AftaLMS Files');
+    props.setProperty('FOLDER_ID', folder.getId());
+  }
+  return 'OK';
+}
+
+/** Run once from the editor to create (or reset) the teacher account. */
+function createTeacher() {
+  setup();
+  var username = 'guru';
+  var password = 'ganti-password-ini';
+  var users = rows('Users');
+  var t = users.filter(function (u) { return u.role === 'teacher' && u.username === username; })[0];
+  var salt = Utilities.getUuid();
+  if (t) {
+    update('Users', t.id, { pass_hash: hashPw(password, salt), salt: salt, active: true });
+  } else {
+    insert('Users', { role: 'teacher', username: username, name: 'Teacher', pass_hash: hashPw(password, salt), salt: salt, active: true });
+  }
+  return 'Teacher account: ' + username;
+}
+
+/* -------------------------------------------------------------- transport */
+
+function doGet() {
+  return out({ ok: true, app: 'AftaLMS', time: new Date().toISOString() });
+}
+
+function doPost(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents || '{}'); } catch (err) { return out({ ok: false, error: 'Bad JSON' }); }
+  try {
+    var res = route(body);
+    return out({ ok: true, data: res });
+  } catch (err) {
+    return out({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+function out(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------------------------------------------------------------- storage */
+
+var CACHE = {};
+
+function sheet(name) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sh) throw new Error('Sheet ' + name + ' missing. Run setup().');
+  return sh;
+}
+
+function headers(name) {
+  var sh = sheet(name);
+  return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+}
+
+function decode(col, v) {
+  if (JSON_COLS[col]) { if (v === '' || v == null) return null; try { return JSON.parse(v); } catch (e) { return null; } }
+  if (v instanceof Date) return v.toISOString();
+  if (v === 'TRUE') return true;
+  if (v === 'FALSE') return false;
+  return v;
+}
+
+function encode(col, v) {
+  if (JSON_COLS[col]) v = v == null ? '' : JSON.stringify(v);
+  if (v == null) return '';
+  // Keep text as text: stop Sheets turning "2026-12-21" into a date, "0123" into 123,
+  // or "=..." into a formula. The leading apostrophe is not part of the stored value.
+  if (typeof v === 'string' && v !== '' && (/^[=+\-@']/.test(v) || /^[\d\s.,:\/TZ+\-]+$/.test(v) || /^(true|false)$/i.test(v))) return "'" + v;
+  return v;
+}
+
+function rows(name) {
+  if (CACHE[name]) return CACHE[name];
+  var sh = sheet(name);
+  var n = sh.getLastRow();
+  var head = headers(name);
+  var list = [];
+  if (n > 1) {
+    var vals = sh.getRange(2, 1, n - 1, head.length).getValues();
+    vals.forEach(function (r, i) {
+      if (r[0] === '' || r[0] == null) return;
+      var o = { _row: i + 2 };
+      head.forEach(function (h, k) { o[h] = decode(h, r[k]); });
+      list.push(o);
+    });
+  }
+  CACHE[name] = list;
+  return list;
+}
+
+function clean(o) {
+  var c = {};
+  Object.keys(o).forEach(function (k) { if (k !== '_row' && k !== 'pass_hash' && k !== 'salt') c[k] = o[k]; });
+  return c;
+}
+
+function newId() { return Utilities.getUuid().replace(/-/g, '').slice(0, 12); }
+function now() { return new Date().toISOString(); }
+
+function insert(name, obj) {
+  var head = headers(name);
+  if (!obj.id) obj.id = newId();
+  if (head.indexOf('created_at') >= 0 && !obj.created_at) obj.created_at = now();
+  var sh = sheet(name);
+  sh.appendRow(head.map(function (h) { return encode(h, obj[h]); }));
+  delete CACHE[name];
+  return obj;
+}
+
+function insertMany(name, list) {
+  if (!list.length) return list;
+  var head = headers(name);
+  var sh = sheet(name);
+  var vals = list.map(function (obj) {
+    if (!obj.id) obj.id = newId();
+    if (head.indexOf('created_at') >= 0 && !obj.created_at) obj.created_at = now();
+    return head.map(function (h) { return encode(h, obj[h]); });
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, vals.length, head.length).setValues(vals);
+  delete CACHE[name];
+  return list;
+}
+
+function find(name, id) {
+  return rows(name).filter(function (r) { return r.id === id; })[0] || null;
+}
+
+function update(name, id, patch) {
+  var cur = find(name, id);
+  if (!cur) throw new Error('Not found: ' + name + ' ' + id);
+  var head = headers(name);
+  var next = {};
+  head.forEach(function (h) { next[h] = (h in patch) ? patch[h] : cur[h]; });
+  next.id = cur.id;
+  sheet(name).getRange(cur._row, 1, 1, head.length).setValues([head.map(function (h) { return encode(h, next[h]); })]);
+  delete CACHE[name];
+  return next;
+}
+
+function updateMany(name, patches) {
+  // patches: [{id, patch}] - one write per contiguous region is overkill; write row by row
+  if (!patches.length) return;
+  var head = headers(name);
+  var sh = sheet(name);
+  var all = rows(name);
+  var byId = {};
+  all.forEach(function (r) { byId[r.id] = r; });
+  var full = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), head.length).getValues();
+  patches.forEach(function (p) {
+    var cur = byId[p.id];
+    if (!cur) return;
+    head.forEach(function (h, k) { if (h in p.patch) full[cur._row - 2][k] = encode(h, p.patch[h]); });
+  });
+  sh.getRange(2, 1, full.length, head.length).setValues(full);
+  delete CACHE[name];
+}
+
+function remove(name, id) {
+  var cur = find(name, id);
+  if (!cur) return;
+  sheet(name).deleteRow(cur._row);
+  delete CACHE[name];
+}
+
+function removeWhere(name, fn) {
+  var list = rows(name).filter(fn).sort(function (a, b) { return b._row - a._row; });
+  var sh = sheet(name);
+  list.forEach(function (r) { sh.deleteRow(r._row); });
+  delete CACHE[name];
+}
+
+function log(courseId, text) {
+  insert('Activity', { course_id: courseId, text: text });
+}
+
+/* ------------------------------------------------------------------- auth */
+
+function hashPw(pw, salt) {
+  var h = salt + '|' + pw;
+  for (var i = 0; i < 300; i++) {
+    h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+
+function secret() {
+  var s = PropertiesService.getScriptProperties().getProperty('SECRET');
+  if (!s) throw new Error('Run setup() first.');
+  return s;
+}
+
+function sign(payload) {
+  var b = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(b, secret()));
+  return b + '.' + sig;
+}
+
+function verify(token) {
+  if (!token) throw new Error('AUTH');
+  var parts = String(token).split('.');
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(parts[0], secret()));
+  if (sig !== parts[1]) throw new Error('AUTH');
+  var p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString());
+  if (p.exp < Date.now()) throw new Error('AUTH');
+  var u = find('Users', p.uid);
+  if (!u || u.active === false) throw new Error('AUTH');
+  return u;
+}
+
+function login(b) {
+  var uname = String(b.username || '').trim().toLowerCase();
+  var u = rows('Users').filter(function (x) { return String(x.username).toLowerCase() === uname; })[0];
+  if (!u || u.active === false || hashPw(String(b.password || ''), u.salt) !== u.pass_hash) throw new Error('Username atau password salah.');
+  return { token: sign({ uid: u.id, exp: Date.now() + TOKEN_DAYS * 864e5 }), user: clean(u) };
+}
+
+/* ----------------------------------------------------------------- router */
+
+function route(b) {
+  if (b.action === 'ping') return { pong: true };
+  if (b.action === 'login') return login(b);
+  var me = verify(b.token);
+  var lock = null;
+  var reads = { me: 1, data: 1, thread: 1 };
+  if (!reads[b.action]) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
+  try {
+    if (b.action === 'me') return clean(me);
+    if (b.action === 'data') return me.role === 'teacher' ? teacherData(me) : studentData(me);
+    if (b.action === 'thread') return thread(me, b);
+    if (b.action === 'comment') return addComment(me, b);
+    if (b.action === 'upload') return upload(me, b);
+    if (b.action === 'changePassword') return changePassword(me, b);
+    if (me.role === 'student') {
+      if (b.action === 'submit') return submit(me, b);
+      if (b.action === 'unsubmit') return unsubmit(me, b);
+      throw new Error('Not allowed');
+    }
+    var T = {
+      saveCourse: saveCourse, deleteCourse: deleteCourse, saveStudent: saveStudent, importStudents: importStudents,
+      resetPin: resetPin, enroll: enroll, unenroll: unenroll, saveGroup: saveGroup, deleteGroup: deleteGroup,
+      savePost: savePost, deletePost: deletePost, saveTopic: saveTopic, deleteTopic: deleteTopic,
+      saveAssessment: saveAssessment, deleteAssessment: deleteAssessment, setScores: setScores,
+      publishScores: publishScores, saveWeights: saveWeights, saveMeeting: saveMeeting, deleteMeeting: deleteMeeting
+    };
+    if (!T[b.action]) throw new Error('Unknown action: ' + b.action);
+    return T[b.action](me, b);
+  } finally {
+    if (lock) lock.releaseLock();
+  }
+}
+
+/* ------------------------------------------------------------- data dumps */
+
+function ownCourse(me, courseId) {
+  var c = find('Courses', courseId);
+  if (!c || c.teacher_id !== me.id) throw new Error('Course not found');
+  return c;
+}
+
+function teacherData(me) {
+  var courses = rows('Courses').filter(function (c) { return c.teacher_id === me.id; });
+  var cids = {};
+  courses.forEach(function (c) { cids[c.id] = 1; });
+  var inC = function (r) { return cids[r.course_id]; };
+  var assessments = rows('Assessments').filter(inC);
+  var aids = {};
+  assessments.forEach(function (a) { aids[a.id] = 1; });
+  var meetings = rows('Meetings').filter(inC);
+  var mids = {};
+  meetings.forEach(function (m) { mids[m.id] = 1; });
+  var comments = rows('Comments').filter(function (c) { return aids[c.assessment_id]; });
+  return {
+    me: clean(me),
+    courses: courses.map(clean),
+    students: rows('Users').filter(function (u) { return u.role === 'student'; }).map(clean),
+    enrollments: rows('Enrollments').filter(inC).map(clean),
+    groups: rows('Groups').filter(inC).map(clean),
+    posts: rows('Posts').filter(inC).map(clean),
+    topics: rows('Topics').filter(inC).map(clean),
+    assessments: assessments.map(clean),
+    submissions: rows('Submissions').filter(function (s) { return aids[s.assessment_id]; }).map(clean),
+    scores: rows('Scores').filter(function (s) { return aids[s.assessment_id]; }).map(clean),
+    commentMeta: comments.map(function (c) { return { assessment_id: c.assessment_id, student_id: c.student_id, author_id: c.author_id, created_at: c.created_at }; }),
+    meetings: meetings.map(clean),
+    attendance: rows('Attendance').filter(function (a) { return mids[a.meeting_id]; }).map(clean),
+    activity: rows('Activity').filter(inC).slice(-300).map(clean)
+  };
+}
+
+function isVisible(a) {
+  if (a.publish_mode === 'draft') return false;
+  if (a.publish_mode === 'schedule' && a.published_at && new Date(a.published_at).getTime() > Date.now()) return false;
+  return true;
+}
+
+function assignedTo(a, sid, groups) {
+  var as = a.assign || { all: true };
+  if (as.all) return true;
+  if ((as.students || []).indexOf(sid) >= 0) return true;
+  return (as.groups || []).some(function (gid) {
+    var g = groups.filter(function (x) { return x.id === gid; })[0];
+    return g && (g.members || []).indexOf(sid) >= 0;
+  });
+}
+
+function studentData(me) {
+  var cids = {};
+  rows('Enrollments').forEach(function (e) { if (e.student_id === me.id) cids[e.course_id] = 1; });
+  var courses = rows('Courses').filter(function (c) { return cids[c.id] && !c.archived; });
+  var teachers = {};
+  rows('Users').forEach(function (u) { if (u.role === 'teacher') teachers[u.id] = u.name; });
+  var groups = rows('Groups').filter(function (g) { return cids[g.course_id]; });
+  var assessments = rows('Assessments').filter(function (a) {
+    return cids[a.course_id] && isVisible(a) && assignedTo(a, me.id, groups);
+  });
+  var aids = {};
+  assessments.forEach(function (a) { aids[a.id] = 1; });
+  var meetings = rows('Meetings').filter(function (m) { return cids[m.course_id]; });
+  var mids = {};
+  meetings.forEach(function (m) { mids[m.id] = 1; });
+  return {
+    me: clean(me),
+    courses: courses.map(function (c) { var o = clean(c); o.teacher_name = teachers[c.teacher_id] || ''; delete o.weights; return o; }),
+    posts: rows('Posts').filter(function (p) { return cids[p.course_id]; }).map(clean),
+    topics: rows('Topics').filter(function (t) { return cids[t.course_id] && t.published !== false; }).map(clean),
+    assessments: assessments.map(function (a) { var o = clean(a); delete o.assign; return o; }),
+    submissions: rows('Submissions').filter(function (s) { return s.student_id === me.id && aids[s.assessment_id]; }).map(clean),
+    scores: rows('Scores').filter(function (s) { return s.student_id === me.id && aids[s.assessment_id] && s.published === true; }).map(clean),
+    meetings: meetings.map(function (m) { return { id: m.id, course_id: m.course_id, date: m.date, period: m.period, topic: m.topic }; }),
+    attendance: rows('Attendance').filter(function (a) { return a.student_id === me.id && mids[a.meeting_id]; }).map(clean)
+  };
+}
+
+/* -------------------------------------------------------------- courses */
+
+function saveCourse(me, b) {
+  var c = b.course || {};
+  var data = {
+    subject: String(c.subject || '').trim(), classes: String(c.classes || '').trim(), grade: c.grade || '',
+    term: c.term || '', kkm: Number(c.kkm) || 75, lessons_per_week: Number(c.lessons_per_week) || 0
+  };
+  if (!data.subject || !data.classes) throw new Error('Subject and class are required.');
+  if (c.id) { ownCourse(me, c.id); return clean(update('Courses', c.id, data)); }
+  data.teacher_id = me.id; data.archived = false; data.weights = {};
+  return clean(insert('Courses', data));
+}
+
+function deleteCourse(me, b) {
+  ownCourse(me, b.id);
+  return clean(update('Courses', b.id, { archived: !!b.archived }));
+}
+
+/* ------------------------------------------------------------- students */
+
+function slug(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '').slice(0, 24);
+}
+
+function pin() { return String(Math.floor(100000 + Math.random() * 900000)); }
+
+function uniqueUsername(base, taken) {
+  var u = base || 'siswa';
+  var i = 2;
+  while (taken[u]) { u = base + i; i++; }
+  taken[u] = 1;
+  return u;
+}
+
+function saveStudent(me, b) {
+  var s = b.student || {};
+  var name = String(s.name || '').trim();
+  if (!name) throw new Error('Name is required.');
+  if (s.id) {
+    var cur = find('Users', s.id);
+    if (!cur || cur.role !== 'student') throw new Error('Student not found');
+    return { student: clean(update('Users', s.id, { name: name, nis: s.nis || '', 'class': s['class'] || '', active: s.active !== false })) };
+  }
+  var taken = {};
+  rows('Users').forEach(function (u) { taken[String(u.username).toLowerCase()] = 1; });
+  var p = pin(), salt = Utilities.getUuid();
+  var u = insert('Users', {
+    role: 'student', username: uniqueUsername(slug(s.username || s.nis || name), taken), name: name, nis: s.nis || '',
+    'class': s['class'] || '', pass_hash: hashPw(p, salt), salt: salt, active: true
+  });
+  if (b.courseId) { ownCourse(me, b.courseId); insert('Enrollments', { course_id: b.courseId, student_id: u.id }); }
+  return { student: clean(u), pin: p };
+}
+
+function importStudents(me, b) {
+  var list = b.rows || [];
+  var taken = {};
+  var existing = rows('Users');
+  existing.forEach(function (u) { taken[String(u.username).toLowerCase()] = 1; });
+  var out = [], creds = [];
+  list.forEach(function (r) {
+    var name = String(r.name || '').trim();
+    if (!name) return;
+    var dup = existing.filter(function (u) { return u.role === 'student' && ((r.nis && String(u.nis) === String(r.nis)) || (!r.nis && u.name === name && u['class'] === (r['class'] || ''))); })[0];
+    if (dup) { out.push(dup); return; }
+    var p = pin(), salt = Utilities.getUuid();
+    var u = { id: newId(), role: 'student', username: uniqueUsername(slug(r.nis || name), taken), name: name, nis: r.nis || '', 'class': r['class'] || '', pass_hash: hashPw(p, salt), salt: salt, active: true };
+    out.push(u);
+    creds.push({ id: u.id, name: name, 'class': u['class'], username: u.username, pin: p });
+  });
+  insertMany('Users', out.filter(function (u) { return !u._row; }));
+  if (b.courseId) {
+    ownCourse(me, b.courseId);
+    var have = {};
+    rows('Enrollments').forEach(function (e) { if (e.course_id === b.courseId) have[e.student_id] = 1; });
+    insertMany('Enrollments', out.filter(function (u) { return !have[u.id]; }).map(function (u) { return { course_id: b.courseId, student_id: u.id }; }));
+  }
+  return { students: out.map(clean), credentials: creds };
+}
+
+function resetPin(me, b) {
+  var ids = b.ids || [b.id];
+  var creds = [];
+  ids.forEach(function (id) {
+    var u = find('Users', id);
+    if (!u || u.role !== 'student') return;
+    var p = pin(), salt = Utilities.getUuid();
+    update('Users', id, { pass_hash: hashPw(p, salt), salt: salt });
+    creds.push({ id: id, name: u.name, 'class': u['class'], username: u.username, pin: p });
+  });
+  return { credentials: creds };
+}
+
+function changePassword(me, b) {
+  if (hashPw(String(b.old || ''), me.salt) !== me.pass_hash) throw new Error('Password lama salah.');
+  if (String(b.password || '').length < 6) throw new Error('Password minimal 6 karakter.');
+  var salt = Utilities.getUuid();
+  update('Users', me.id, { pass_hash: hashPw(String(b.password), salt), salt: salt });
+  return { ok: true };
+}
+
+function enroll(me, b) {
+  ownCourse(me, b.courseId);
+  var have = {};
+  rows('Enrollments').forEach(function (e) { if (e.course_id === b.courseId) have[e.student_id] = 1; });
+  var add = (b.studentIds || []).filter(function (id) { return !have[id]; }).map(function (id) { return { course_id: b.courseId, student_id: id }; });
+  insertMany('Enrollments', add);
+  return { enrollments: add };
+}
+
+function unenroll(me, b) {
+  ownCourse(me, b.courseId);
+  removeWhere('Enrollments', function (e) { return e.course_id === b.courseId && e.student_id === b.studentId; });
+  return { ok: true };
+}
+
+function saveGroup(me, b) {
+  var g = b.group || {};
+  ownCourse(me, g.course_id);
+  var data = { course_id: g.course_id, name: String(g.name || '').trim() || 'Group', members: g.members || [] };
+  return clean(g.id ? update('Groups', g.id, data) : insert('Groups', data));
+}
+
+function deleteGroup(me, b) {
+  var g = find('Groups', b.id);
+  if (g) { ownCourse(me, g.course_id); remove('Groups', b.id); }
+  return { ok: true };
+}
+
+/* ------------------------------------------------------- stream & syllabus */
+
+function savePost(me, b) {
+  var p = b.post || {};
+  ownCourse(me, p.course_id);
+  var data = { course_id: p.course_id, author_id: me.id, text: String(p.text || ''), links: p.links || [] };
+  return clean(p.id ? update('Posts', p.id, data) : insert('Posts', data));
+}
+
+function deletePost(me, b) {
+  var p = find('Posts', b.id);
+  if (p) { ownCourse(me, p.course_id); remove('Posts', b.id); }
+  return { ok: true };
+}
+
+function saveTopic(me, b) {
+  var t = b.topic || {};
+  ownCourse(me, t.course_id);
+  var data = { course_id: t.course_id, title: String(t.title || '').trim(), date: t.date || '', description: t.description || '', resources: t.resources || [], published: t.published !== false };
+  if (!data.title) throw new Error('Title is required.');
+  return clean(t.id ? update('Topics', t.id, data) : insert('Topics', data));
+}
+
+function deleteTopic(me, b) {
+  var t = find('Topics', b.id);
+  if (t) { ownCourse(me, t.course_id); remove('Topics', b.id); }
+  return { ok: true };
+}
+
+/* ----------------------------------------------------------- assessments */
+
+var TYPES = ['Homework', 'Quiz', 'Midterm Exam', 'Final Exam', 'Practice', 'Class Assignment', 'Project', 'Participation', 'Common Assessment'];
+
+function saveAssessment(me, b) {
+  var a = b.assessment || {};
+  var targets = [a.course_id].concat(b.copyTo || []);
+  var saved = [];
+  targets.forEach(function (cid, i) {
+    var c = ownCourse(me, cid);
+    var data = {
+      course_id: cid, title: String(a.title || '').trim(), type: TYPES.indexOf(a.type) >= 0 ? a.type : 'Homework',
+      max_score: Number(a.max_score) || 100, topic_id: i === 0 ? (a.topic_id || '') : '', instructions: a.instructions || '',
+      resources: a.resources || [], assign: i === 0 ? (a.assign || { all: true }) : { all: true },
+      publish_mode: a.publish_mode || 'now', published_at: a.publish_mode === 'schedule' ? (a.published_at || '') : (a.published_at || now()),
+      deadline_at: a.deadline_at || '', require_submit: a.require_submit !== false
+    };
+    if (!data.title) throw new Error('Title is required.');
+    if (i === 0 && a.id) {
+      ownCourse(me, find('Assessments', a.id).course_id);
+      saved.push(clean(update('Assessments', a.id, data)));
+    } else {
+      var n = insert('Assessments', data);
+      log(cid, 'New assessment: ' + data.title + ' (' + data.type + ')');
+      saved.push(clean(n));
+    }
+  });
+  return { assessments: saved };
+}
+
+function deleteAssessment(me, b) {
+  var a = find('Assessments', b.id);
+  if (!a) return { ok: true };
+  ownCourse(me, a.course_id);
+  removeWhere('Scores', function (s) { return s.assessment_id === b.id; });
+  removeWhere('Submissions', function (s) { return s.assessment_id === b.id; });
+  removeWhere('Comments', function (s) { return s.assessment_id === b.id; });
+  remove('Assessments', b.id);
+  log(a.course_id, 'Deleted assessment: ' + a.title);
+  return { ok: true };
+}
+
+function setScores(me, b) {
+  var list = b.scores || [];
+  var aOk = {};
+  var current = rows('Scores');
+  var byKey = {};
+  current.forEach(function (s) { byKey[s.assessment_id + '|' + s.student_id] = s; });
+  var adds = [], patches = [], dels = [], result = [];
+  var touched = {};
+  list.forEach(function (x) {
+    if (!aOk[x.assessment_id]) { var a = find('Assessments', x.assessment_id); if (!a) throw new Error('Assessment not found'); ownCourse(me, a.course_id); aOk[x.assessment_id] = a; }
+    var key = x.assessment_id + '|' + x.student_id;
+    var cur = byKey[key];
+    var empty = x.score === '' || x.score == null;
+    var val = empty ? '' : Number(String(x.score).replace(',', '.'));
+    if (!empty && isNaN(val)) throw new Error('Not a number: ' + x.score);
+    touched[x.assessment_id] = (touched[x.assessment_id] || 0) + 1;
+    if (empty) { if (cur) dels.push(cur.id); result.push({ assessment_id: x.assessment_id, student_id: x.student_id, deleted: true }); return; }
+    var pub = ('published' in x) ? !!x.published : (cur ? cur.published === true : false);
+    if (cur) {
+      var p = { score: val, published: pub, graded_at: now() };
+      patches.push({ id: cur.id, patch: p });
+      result.push(Object.assign({}, clean(cur), p));
+    } else {
+      var n = { id: newId(), assessment_id: x.assessment_id, student_id: x.student_id, score: val, published: pub, graded_at: now() };
+      adds.push(n); result.push(n);
+    }
+  });
+  updateMany('Scores', patches);
+  insertMany('Scores', adds);
+  if (dels.length) { var d = {}; dels.forEach(function (id) { d[id] = 1; }); removeWhere('Scores', function (s) { return d[s.id]; }); }
+  Object.keys(touched).forEach(function (aid) { var a = aOk[aid]; log(a.course_id, 'Marks entered: ' + a.title + ' (' + touched[aid] + ')'); });
+  return { scores: result };
+}
+
+function publishScores(me, b) {
+  var aids = {};
+  if (b.assessmentId) { var a = find('Assessments', b.assessmentId); ownCourse(me, a.course_id); aids[a.id] = 1; }
+  if (b.courseId) { ownCourse(me, b.courseId); rows('Assessments').forEach(function (a) { if (a.course_id === b.courseId) aids[a.id] = 1; }); }
+  var sids = b.studentIds ? b.studentIds.reduce(function (m, id) { m[id] = 1; return m; }, {}) : null;
+  var patches = rows('Scores').filter(function (s) { return aids[s.assessment_id] && (!sids || sids[s.student_id]); })
+    .map(function (s) { return { id: s.id, patch: { published: !!b.publish } }; });
+  updateMany('Scores', patches);
+  return { count: patches.length };
+}
+
+function saveWeights(me, b) {
+  ownCourse(me, b.courseId);
+  return clean(update('Courses', b.courseId, { weights: b.weights || {} }));
+}
+
+/* ---------------------------------------------- submissions & comments */
+
+function studentCan(me, assessmentId) {
+  var a = find('Assessments', assessmentId);
+  if (!a || !isVisible(a)) throw new Error('Assessment not found');
+  var enrolled = rows('Enrollments').some(function (e) { return e.course_id === a.course_id && e.student_id === me.id; });
+  var groups = rows('Groups').filter(function (g) { return g.course_id === a.course_id; });
+  if (!enrolled || !assignedTo(a, me.id, groups)) throw new Error('Not allowed');
+  return a;
+}
+
+function saveFile(name, mime, base64) {
+  var bytes = Utilities.base64Decode(base64);
+  if (bytes.length > MAX_FILE_BYTES) throw new Error('File too large (max 10 MB): ' + name);
+  var folder = DriveApp.getFolderById(PropertiesService.getScriptProperties().getProperty('FOLDER_ID'));
+  var f = folder.createFile(Utilities.newBlob(bytes, mime || 'application/octet-stream', name));
+  f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return { type: 'file', name: name, url: f.getUrl(), id: f.getId(), size: bytes.length };
+}
+
+function upload(me, b) {
+  return saveFile(String(b.name || 'file'), b.mime, b.data);
+}
+
+function submit(me, b) {
+  var a = studentCan(me, b.assessmentId);
+  var items = (b.items || []).filter(function (x) { return x && x.url; }).map(function (x) { return { type: x.type || 'link', name: x.name || x.url, url: x.url, id: x.id || '' }; });
+  (b.files || []).forEach(function (f) { items.push(saveFile(f.name, f.mime, f.data)); });
+  if (!items.length && !b.text) throw new Error('Add a link or a file first.');
+  if (b.text) items.push({ type: 'text', name: 'Text', url: '', text: String(b.text).slice(0, 20000) });
+  var late = a.deadline_at ? Date.now() > new Date(a.deadline_at).getTime() : false;
+  var cur = rows('Submissions').filter(function (s) { return s.assessment_id === a.id && s.student_id === me.id; })[0];
+  var data = { assessment_id: a.id, student_id: me.id, items: items, submitted_at: now(), late: late, status: 'handed_in' };
+  var s = cur ? update('Submissions', cur.id, data) : insert('Submissions', data);
+  log(a.course_id, me.name + ' handed in ' + a.title + (late ? ' (late)' : ''));
+  return clean(s);
+}
+
+function unsubmit(me, b) {
+  var a = studentCan(me, b.assessmentId);
+  var cur = rows('Submissions').filter(function (s) { return s.assessment_id === a.id && s.student_id === me.id; })[0];
+  if (!cur) return { ok: true };
+  return clean(update('Submissions', cur.id, { status: 'unsubmitted' }));
+}
+
+function canThread(me, assessmentId, studentId) {
+  if (me.role === 'student') { studentCan(me, assessmentId); if (studentId !== me.id) throw new Error('Not allowed'); return; }
+  var a = find('Assessments', assessmentId);
+  if (!a) throw new Error('Assessment not found');
+  ownCourse(me, a.course_id);
+}
+
+function thread(me, b) {
+  var sid = me.role === 'student' ? me.id : b.studentId;
+  canThread(me, b.assessmentId, sid);
+  var names = {};
+  rows('Users').forEach(function (u) { names[u.id] = u.name; });
+  return rows('Comments').filter(function (c) { return c.assessment_id === b.assessmentId && c.student_id === sid; })
+    .map(function (c) { var o = clean(c); o.author_name = names[c.author_id] || ''; return o; });
+}
+
+function addComment(me, b) {
+  var sid = me.role === 'student' ? me.id : b.studentId;
+  canThread(me, b.assessmentId, sid);
+  var file = b.file ? saveFile(b.file.name, b.file.mime, b.file.data) : null;
+  if (!b.text && !file) throw new Error('Empty comment');
+  var c = insert('Comments', { assessment_id: b.assessmentId, student_id: sid, author_id: me.id, text: String(b.text || '').slice(0, 5000), file: file });
+  var o = clean(c);
+  o.author_name = me.name;
+  return o;
+}
+
+/* -------------------------------------------- meetings (attendance + journal) */
+
+function saveMeeting(me, b) {
+  var m = b.meeting || {};
+  ownCourse(me, m.course_id);
+  var data = { course_id: m.course_id, date: m.date || now().slice(0, 10), period: m.period || '', topic: m.topic || '', journal: m.journal || '' };
+  var saved = m.id ? update('Meetings', m.id, data) : insert('Meetings', data);
+  if (b.attendance) {
+    removeWhere('Attendance', function (a) { return a.meeting_id === saved.id; });
+    insertMany('Attendance', b.attendance.map(function (a) { return { meeting_id: saved.id, student_id: a.student_id, status: a.status || 'H', note: a.note || '' }; }));
+  }
+  if (!m.id) log(m.course_id, 'Meeting ' + data.date + (data.topic ? ': ' + data.topic : ''));
+  return { meeting: clean(saved), attendance: rows('Attendance').filter(function (a) { return a.meeting_id === saved.id; }).map(clean) };
+}
+
+function deleteMeeting(me, b) {
+  var m = find('Meetings', b.id);
+  if (!m) return { ok: true };
+  ownCourse(me, m.course_id);
+  removeWhere('Attendance', function (a) { return a.meeting_id === b.id; });
+  remove('Meetings', b.id);
+  return { ok: true };
+}
