@@ -65,7 +65,7 @@
     const notes = notifications();
     app().innerHTML = `
       <header class="top">
-        <a class="brand" href="#/"><span class="logo">A</span><span class="bn">${esc(App.school() || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
+        <a class="brand" href="#/"><span class="logo"><img src="img/icon-64.png" alt=""></span><span class="bn">${esc(App.school() || App.CFG.APP_NAME || 'AftaLMS')}</span></a>
         <div class="search" id="srch" role="button" tabindex="0">${icon('search')}<span>${t('searchMenu')}</span><span class="kbd">Ctrl K</span></div>
         <span class="sp"></span>
         <button class="tchip" id="term" title="${L('Semester aktif', 'Active term')}">${icon('calendar')}<span>${esc(D().activeTerm || L('Atur semester', 'Set term'))}</span> <span class="small">${App.lang().toUpperCase()}</span> ▾</button>

@@ -8,7 +8,7 @@
   function authPage(mode) {
     mode = mode || 'login';
     const noApi = !App.apiUrl();
-    const brand = `<div class="brandbig"><div class="logo">A</div><div class="n">${esc((App.CFG.APP_NAME || 'AftaLMS').toUpperCase())}</div><div class="s">${esc((App.school() || '').toUpperCase())}</div></div>`;
+    const brand = `<div class="brandbig"><img class="logofull" src="img/logo.png" alt="AftaLMS"><div class="s">${esc((App.school() || '').toUpperCase())}</div></div>`;
     const lang = `<div class="row" style="margin-top:16px;justify-content:center"><button class="link small" data-l="id">Bahasa Indonesia</button><span class="muted">·</span><button class="link small" data-l="en">English</button></div>`;
     let body = '';
     if (mode === 'login') body = `

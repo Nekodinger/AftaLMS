@@ -21,12 +21,13 @@ svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-widt
 #app > .boot { min-height: 100vh; background: radial-gradient(circle at 50% 35%, #f3eefe, var(--bg) 60%); }
 .bl { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
 .orb { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
-.orb .logo { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #734dc1, #9463f7); color: #fff; font-weight: 800; font-size: 22px; display: grid; place-items: center; box-shadow: 0 8px 22px rgba(115,77,193,.35); animation: breathe 1.6s ease-in-out infinite; }
-.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 4px solid transparent; border-top-color: #9463f7; border-right-color: rgba(148,99,247,.35); animation: spin 1s linear infinite; }
-.orb .ring.r2 { inset: 9px; border-top-color: #16a34a; border-right-color: transparent; border-bottom-color: rgba(220,38,38,.55); animation-duration: 1.6s; animation-direction: reverse; }
+.orb .logo { width: 60px; height: 60px; object-fit: contain; background: none; border-radius: 0; filter: drop-shadow(0 6px 12px rgba(23,92,211,.28)); animation: breathe 1.6s ease-in-out infinite; }
+.orb { width: 96px; height: 96px; }
+.orb .ring { position: absolute; inset: 0; border-radius: 50%; border: 4px solid transparent; border-top-color: #1d6fe0; border-right-color: rgba(29,111,224,.3); animation: spin 1s linear infinite; }
+.orb .ring.r2 { inset: 9px; border-top-color: #22c4c9; border-right-color: transparent; border-bottom-color: rgba(148,99,247,.55); animation-duration: 1.6s; animation-direction: reverse; }
 .bt { font-weight: 800; letter-spacing: .12em; color: var(--pri-d); }
 .bar { width: 180px; height: 5px; border-radius: 99px; background: #e9e2fb; overflow: hidden; }
-.bar span { display: block; width: 40%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #9463f7, #734dc1); animation: slide 1.2s ease-in-out infinite; }
+.bar span { display: block; width: 40%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #22c4c9, #1d6fe0, #734dc1); animation: slide 1.2s ease-in-out infinite; }
 .bmsg { font-size: 13.5px; min-height: 20px; }
 .bmsg.in { animation: fadeup .35s ease; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -263,7 +264,7 @@ tr.click { cursor: pointer; } tr.click:hover td { background: #fbfaff; }
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 24px 12px; background: radial-gradient(circle at 100% 0, rgba(148,99,247,.25), rgba(0,0,0,0) 45%), radial-gradient(circle at 0 100%, rgba(115,77,193,.18), rgba(0,0,0,0) 40%), #f5f3fb; }
 .auth .card { width: min(420px, 100%); padding: 30px 28px; border-radius: 20px; box-shadow: 0 16px 40px rgba(29,36,51,.08); }
 .auth .brandbig { text-align: center; margin-bottom: 18px; }
-.auth .brandbig .logo { width: 52px; height: 52px; margin: 0 auto 10px; background: var(--grad); color: #fff; font-size: 20px; border-radius: 14px; }
+.auth .brandbig .logofull { display: block; width: 150px; height: auto; margin: 0 auto 6px; }
 .auth .brandbig .n { font-size: 20px; font-weight: 800; letter-spacing: .04em; color: var(--ink); }
 .auth .brandbig .s { font-size: 11.5px; letter-spacing: .12em; color: var(--muted); font-weight: 600; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-bottom: 18px; }
@@ -487,3 +488,7 @@ th .kc { width: 16px; height: 16px; }
 .bxlog .run { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .bxlog .run .spin.sm { border-color: var(--pri-2); border-top-color: var(--pri); }
 .bxlog .ok { color: var(--ok); font-weight: 600; }
+
+/* logo image in the top bar: white tile so the blue mark reads on the purple bar */
+.top .brand .logo { background: #fff; padding: 2px; overflow: hidden; }
+.top .brand .logo img { width: 100%; height: 100%; object-fit: contain; display: block; }

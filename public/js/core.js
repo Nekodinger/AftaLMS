@@ -165,7 +165,7 @@
     : ['Getting your classes…', 'Fetching marks and tasks…', "Building today's timeline…", 'Counting the register…', 'Tidying the leaderboard…', 'Brewing coffee for teachers ☕', 'Almost there…', 'Tip: press Ctrl K to search anything']);
   /** Full-area loader with spinner, shimmer bar and rotating messages. */
   function loader(text) {
-    return `<div class="boot"><div class="bl"><div class="orb"><span class="ring"></span><span class="ring r2"></span><span class="logo">A</span></div><div class="bar"><span></span></div><div class="bmsg" data-rot>${esc(text || MSGS()[0])}</div></div></div>`;
+    return `<div class="boot"><div class="bl"><div class="orb"><span class="ring"></span><span class="ring r2"></span><img class="logo" src="img/icon-192.png" alt="AftaLMS"></div><div class="bar"><span></span></div><div class="bmsg" data-rot>${esc(text || MSGS()[0])}</div></div></div>`;
   }
   /** Small inline spinner with text. */
   const spinner = (text) => `<div class="ld"><span class="spin"></span>${esc(text || (lang === 'id' ? 'Memuat…' : 'Loading…'))}</div>`;

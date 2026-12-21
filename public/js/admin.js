@@ -103,6 +103,16 @@
     };
     const log = (txt, cls) => { const el = document.createElement('div'); el.className = cls || ''; el.innerHTML = txt; $('#bx-log').appendChild(el); return el; };
     async function run() {
+      const creds = [];
+      try { await steps(creds); } finally { if (creds.length) offer(creds); }
+      toast(L('Impor selesai', 'Import finished'));
+    }
+    function offer(creds) {
+      const csv = 'Nama,Kelas,Username,PIN\n' + creds.map((c) => [c.name, c['class'], c.username, c.pin].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      log(`<p class="small">${L('Akun siswa baru dibuat dengan PIN acak. Unduh daftar ini sekarang karena PIN tidak bisa dilihat lagi (bisa direset nanti).', 'New student accounts were created with random PINs. Download the list now; PINs cannot be shown again (they can be reset later).')}</p><a class="btn pri" download="akun-siswa.csv" href="${url}">${icon('upload')}${L('Unduh akun siswa (CSV)', 'Download student accounts (CSV)')}</a>`);
+    }
+    async function steps(creds) {
       $('#bx-log').innerHTML = '';
       const step = (txt) => log(`<span class="spin sm"></span> ${txt}`, 'run');
       const done = (el, txt) => { el.className = 'ok'; el.innerHTML = '✓ ' + txt; };
@@ -124,7 +134,7 @@
       // students per course, in small batches
       el = step(L('Memasukkan siswa…', 'Adding students…'));
       const byNis = {}; (B.students || []).forEach((x) => (byNis[x.nis || x.name] = x));
-      const creds = []; let n = 0;
+      let n = 0;
       for (const c of B.courses || []) {
         const list = (c.students || []).map((k) => byNis[k]).filter(Boolean);
         for (let i = 0; i < list.length; i += 25) {
@@ -137,7 +147,17 @@
       if (loose.length) { const r = await api('importStudents', { rows: loose }); creds.push(...r.credentials); }
       done(el, `${(B.students || []).length} ${L('siswa', 'students')} (${creds.length} ${L('akun baru', 'new accounts')})`);
       // calendar
-      if ((B.calendar || []).length) { el = step(L('Kalender akademik…', 'Academic calendar…')); const r = await api('importCalendar', { events: B.calendar, replace: $('#bx-cal').checked }); done(el, `${r.length} ${L('agenda kalender', 'calendar events')}`); }
+      if ((B.calendar || []).length) {
+        el = step(L('Kalender akademik…', 'Academic calendar…'));
+        let n2;
+        try { n2 = (await api('importCalendar', { events: B.calendar, replace: $('#bx-cal').checked })).length; }
+        catch (e) {
+          if (!/Unknown action/.test(e.message)) throw e;
+          n2 = 0; // older backend: one event at a time
+          for (const ev of B.calendar) { await api('saveEvent', { event: ev }); n2++; el.innerHTML = `<span class="spin sm"></span> ${L('Kalender akademik', 'Academic calendar')} ${n2}/${B.calendar.length}…`; }
+        }
+        done(el, `${n2} ${L('agenda kalender', 'calendar events')}`);
+      }
       // timetable with bell times
       if ((B.timetable || []).length) {
         el = step(L('Jadwal pelajaran…', 'Timetable…'));
@@ -147,12 +167,6 @@
         done(el, `${r.slots.length} ${L('jam pelajaran', 'timetable slots')}`);
       }
       el = step(L('Memuat ulang data…', 'Reloading…')); await App.load(); done(el, L('Selesai', 'Done'));
-      if (creds.length) {
-        const csv = 'Nama,Kelas,Username,PIN\n' + creds.map((c) => [c.name, c['class'], c.username, c.pin].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-        const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
-        log(`<p class="small">${L('Akun siswa baru dibuat dengan PIN acak. Unduh daftar ini sekarang karena PIN tidak bisa dilihat lagi (bisa direset nanti).', 'New student accounts were created with random PINs. Download the list now; PINs cannot be shown again (they can be reset later).')}</p><a class="btn pri" download="akun-siswa.csv" href="${url}">${icon('upload')}${L('Unduh akun siswa (CSV)', 'Download student accounts (CSV)')}</a>`);
-      }
-      toast(L('Impor selesai', 'Import finished'));
     }
     const load = async (f) => {
       if (!f) return;
