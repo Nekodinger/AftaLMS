@@ -214,6 +214,18 @@
     });
   }
 
+  /* ---------- colour theme (per device) ---------- */
+  const THEMES = [['purple', '#9463f7', 'Ungu', 'Purple'], ['blue', '#2f7cf6', 'Biru', 'Blue'], ['green', '#16a34a', 'Hijau', 'Green'], ['teal', '#0ea5a4', 'Toska', 'Teal'], ['orange', '#f97316', 'Oranye', 'Orange'], ['rose', '#e11d48', 'Merah muda', 'Rose'], ['slate', '#475569', 'Abu-abu', 'Slate']];
+  function setTheme(k) {
+    const th = THEMES.find((x) => x[0] === k) || THEMES[0];
+    if (th[0] === 'purple') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th[0];
+    LS.set('theme', th[0]);
+    const mc = document.querySelector('meta[name="theme-color"]'); if (mc) mc.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--pri-d').trim() || th[1]);
+  }
+  setTheme(LS.get('theme', 'purple'));
+  const themePicker = () => `<div class="swatches">${THEMES.map(([k, c, id, en]) => `<button type="button" class="swatch ${LS.get('theme', 'purple') === k ? 'on' : ''}" data-theme="${k}"><i style="background:${c}"></i>${lang === 'id' ? id : en}</button>`).join('')}</div>`;
+  function bindThemePicker(root, after) { root.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { setTheme(b.dataset.theme); root.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); if (after) after(); })); }
+
   /* ---------- toggle switch ---------- */
   const sw = (attrs, on, label, cls) => `<label class="sw ${cls || ''}"><input type="checkbox" ${attrs || ''} ${on ? 'checked' : ''}><span class="sl"></span>${label ? `<span class="swl">${label}</span>` : ''}</label>`;
 
@@ -370,6 +382,6 @@
   }
   window.addEventListener('hashchange', render);
 
-  window.App = { loadCached, clearCache, sw, loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
+  window.App = { setTheme, themePicker, bindThemePicker, loadCached, clearCache, sw, loader, spinner, skeleton, cardIcon, school, av, photoUrl, photoForm, photoChanged, icon, initials, greet, subjIcon, pwField, bindEyes, CFG, LS, esc, linkify, $, $$, t, TYPES, typeLabel, lang: () => lang, setLang: (l) => { lang = l; LS.set('lang', l); },
     fmtDate, toLocalInput, fromLocalInput, today, ago, apiUrl, api, readFile, toast, modal, confirmBox, busy, S, index, load, upsert, drop, on, render };
 })();

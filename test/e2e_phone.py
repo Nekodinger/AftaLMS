@@ -25,5 +25,8 @@ with sync_playwright() as pw:
     m.locator('.stsel').first.select_option('A'); check('st-A' in m.locator('.stsel').first.get_attribute('class'), 'status colour follows the choice')
     m.keyboard.press('Escape'); m.evaluate("App.setLang('id')"); m.goto(f'http://localhost:3100/#/c/{cid}/stream'); m.goto(f'http://localhost:3100/#/c/{cid}/attendance'); m.click('#nm'); m.wait_for_selector('.stsel')
     check(m.locator('.stsel').first.locator('option').all_inner_texts()[1:] == ['Hadir (H)', 'Terlambat (T)', 'Sakit (S)', 'Izin (I)', 'Alpa (A)'], 'Indonesian attendance options')
+    m.keyboard.press('Escape'); m.goto('http://localhost:3100/#/settings'); m.wait_for_selector('.swatches'); m.click('.swatch[data-theme="teal"]')
+    check(m.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--pri').trim()") == '#0ea5a4', 'theme switch changes the main colour')
+    m.reload(); m.wait_for_selector('.swatches'); check(m.evaluate("document.documentElement.dataset.theme") == 'teal', 'theme kept after reload')
     b.close()
 print('\n'.join('OK  ' + x for x in ok)); print('\n'.join(errors) or 'no console errors')

@@ -394,10 +394,12 @@
   function settings() {
     shell(`<h1>${t('settings')}</h1><div class="grid">
       <div class="card"><h3>${t('language')}</h3><div class="row"><button data-l="id" class="${App.lang() === 'id' ? 'pri' : ''}">Bahasa Indonesia</button><button data-l="en" class="${App.lang() === 'en' ? 'pri' : ''}">English</button></div></div>
+      <div class="card"><h3>${App.lang() === 'id' ? 'Warna tema' : 'Theme colour'}</h3>${App.themePicker()}<p class="small muted" style="margin:10px 0 0">${App.lang() === 'id' ? 'Tersimpan di perangkat ini.' : 'Saved on this device.'}</p></div>
       <div class="card"><h3>${t('changePassword')}</h3><div class="field"><label>${t('oldPassword')}</label>${App.pwField('op', '', 'current-password')}</div>
         <div class="field"><label>${t('newPassword')}</label>${App.pwField('np', '', 'new-password')}</div><button class="pri" id="cpw">${t('save')}</button></div>
       <div class="card"><h3>${App.lang() === 'id' ? 'Akun' : 'Account'}</h3><div class="row" style="margin-bottom:10px">${App.av(S.user, 'lg')}${S.user.role === 'teacher' ? `<button id="myph">${icon('upload')}${App.lang() === 'id' ? 'Ganti foto profil' : 'Change profile photo'}</button>` : `<span class="small muted">${App.lang() === 'id' ? 'Foto profil diunggah oleh guru.' : 'Your profile photo is uploaded by your teacher.'}</span>`}</div><p>${esc(S.user.name)}</p><p class="small muted">${esc(S.user.email || S.user.username)}</p><span class="chip">${S.user.role === 'teacher' ? t('teacher') : t('student')}</span>${S.user.admin ? ` <span class="chip ok">${t('admin')}</span>` : ''}</div></div>`, 'settings');
     App.bindEyes(app());
+    App.bindThemePicker(app());
     $$('[data-l]').forEach((b) => (b.onclick = () => { App.setLang(b.dataset.l); App.render(); }));
     const myph = $('#myph'); if (myph) myph.onclick = () => App.photoForm(S.user, App.photoChanged);
     $('#cpw').onclick = (e) => busy(e.target, async () => { await api('changePassword', { old: $('#op').value, password: $('#np').value }); $('#op').value = $('#np').value = ''; toast(t('saved')); });
