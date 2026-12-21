@@ -45,7 +45,8 @@ with sync_playwright() as p:
 
     # 2. gradebook: type, paste a block, persistence after reload
     pg.goto(f'{BASE}/#/c/{cid}/gradebook'); pg.wait_for_selector('.gb')
-    col = pg.evaluate(f"Calc.courseAssessments('{cid}').findIndex(a => a.title === 'Latihan Python 1')")
+    col = pg.evaluate(f"[...document.querySelectorAll('.gb th[data-col]')].findIndex(th => th.dataset.col === '{a['id']}')")
+    check(pg.locator(f'.gb th[data-col="{a["id"]}"].gt4').count() == 1 and pg.locator('.gb tr.grp th.gh').count() >= 1, 'gradebook columns grouped and coloured by category')
     first = pg.locator(f'.gb input[data-r="0"][data-k="{col}"]')
     first.click(); first.fill('45'); pg.keyboard.press('Enter')
     second = pg.locator(f'.gb input[data-r="1"][data-k="{col}"]')
@@ -105,8 +106,8 @@ with sync_playwright() as p:
     # 6. new lesson: attendance + journal, then attendance matrix and 360 update
     pg.goto(f'{BASE}/#/c/{cid}/attendance'); pg.click('#nm'); pg.wait_for_selector('#m-date')
     pg.fill('#m-date', '2026-12-21'); pg.fill('#m-per', '5-6'); pg.fill('#m-topic', 'Python dasar'); pg.fill('#m-j', 'Siswa mencoba print().')
-    pg.locator('.st').nth(1).locator('button[data-v="A"]').click()
-    pg.locator('.st').nth(2).locator('button[data-v="S"]').click()
+    pg.locator('.stsel').nth(1).select_option('A')
+    pg.locator('.stsel').nth(2).select_option('S')
     pg.fill('.m-note >> nth=2', 'surat dokter')
     pg.click('#m-save'); pg.wait_for_selector('.mback', state='detached')
     check(pg.locator('th:has-text("21 Des")').count() == 1, 'new lesson column in attendance matrix')

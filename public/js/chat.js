@@ -72,7 +72,7 @@
     C.filt = '';
     $('#cls').oninput = () => drawList();
     $$('.clfilt .chip').forEach((b) => (b.onclick = () => { C.filt = b.dataset.f; $$('.clfilt .chip').forEach((x) => x.classList.toggle('on', x === b)); drawList(); }));
-    try { await loadList(); } catch (e) { $('#cl').innerHTML = `<div class="small" style="padding:16px;color:var(--bad)">${esc(e.message)}${/Unknown action/.test(e.message) ? '<br>' + L('Backend (Code.gs) belum diperbarui ke versi chat.', 'The backend (Code.gs) has not been updated to the chat version yet.') : ''}</div>`; return; }
+    try { await loadList(); } catch (e) { $('#cl').innerHTML = `<div class="small" style="padding:16px;color:var(--bad)">${esc(e.message)}${/nknown action|tidak dikenal/.test(e.message) ? '<br>' + L('Backend (Code.gs) belum diperbarui ke versi chat.', 'The backend (Code.gs) has not been updated to the chat version yet.') : ''}</div>`; return; }
     drawList();
     if (id) await openChat(id);
     C.timer = setInterval(tick, 4000);

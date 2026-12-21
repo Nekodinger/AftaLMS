@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     o.on('dialog', lambda d: d.accept())
     # owner = admin teacher
     o.goto(BASE + '/#/login'); o.wait_for_selector('#af'); o.click('[data-mode="register"]')
-    o.fill('#rn', 'Muhammad Afta Jadid'); o.fill('#re', 'afta.jadid18@gmail.com'); o.fill('#rp', 'owner123'); o.fill('#rp2', 'owner123'); o.click('#go'); o.wait_for_selector('.menubar')
+    o.fill('#rn', 'Muhammad Afta Jadid'); o.fill('#re', 'afta.jadid18@gmail.com'); o.fill('#rp', 'owner123'); o.fill('#rp2', 'owner123'); o.click('#go'); o.wait_for_selector('.top')
     # school name
     o.goto(BASE + '/#/admin/school'); o.fill('#sn', 'SIKL Kuala Lumpur'); o.click('#ss'); o.wait_for_selector('.brand .bn:has-text("SIKL Kuala Lumpur")')
     check(True, 'admin changes the school name; header updates')
@@ -65,10 +65,10 @@ with sync_playwright() as pw:
             check(o.locator('.cols.dash > div:first-child .tlcard').count() == 1, 'timeline sits in the main dashboard column')
             check(o.locator('.tli.now').count() == 1 and 'Belum presensi' in o.inner_text('.tli.now'), 'current lesson flagged (Sedang berlangsung) with "register not taken"')
             o.locator('.tli [data-at]').first.click(); o.wait_for_selector('#m-date')
-            st = o.locator('.st')
+            st = o.locator('.stsel')
             if st.count():
-                st.nth(0).locator('[data-v="H"]').click()
-                if st.count() > 1: st.nth(1).locator('[data-v="A"]').click()
+                st.nth(0).select_option('H')
+                if st.count() > 1: st.nth(1).select_option('A')
             o.click('#m-save'); close_modal(o)
             o.wait_for_selector('.tla b')
             txt = o.inner_text('.tli >> nth=0')
@@ -99,7 +99,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(); s = b.new_context(viewport={'width': 390, 'height': 820}, is_mobile=True).new_page(); watch(s)
     s.goto(BASE + '/#/login'); s.wait_for_selector('.brandbig .s:has-text("SIKL KUALA LUMPUR")')
     check(True, 'login page shows the school name set by admin')
-    s.fill('#u', S1['username']); s.fill('#p', S1['pin']); s.click('#go'); s.wait_for_selector('.menubar')
+    s.fill('#u', S1['username']); s.fill('#p', S1['pin']); s.click('#go'); s.wait_for_selector('.top')
     s.goto(BASE + '/#/settings'); s.wait_for_selector('.card')
     check(s.locator('#myph').count() == 0 and 'diunggah oleh guru' in s.inner_text('#main'), 'students cannot change their own photo')
     s.goto(BASE + '/#/'); s.wait_for_selector('.tlcard')

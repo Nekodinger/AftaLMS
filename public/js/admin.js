@@ -108,7 +108,7 @@
       toast(L('Impor selesai', 'Import finished'));
     }
     function offer(creds) {
-      const csv = 'Nama,Kelas,Username,PIN\n' + creds.map((c) => [c.name, c['class'], c.username, c.pin].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const csv = L('Nama,Kelas,Username,PIN', 'Name,Class,Username,PIN') + '\n' + creds.map((c) => [c.name, c['class'], c.username, c.pin].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
       const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
       log(`<p class="small">${L('Akun siswa baru dibuat dengan PIN acak. Unduh daftar ini sekarang karena PIN tidak bisa dilihat lagi (bisa direset nanti).', 'New student accounts were created with random PINs. Download the list now; PINs cannot be shown again (they can be reset later).')}</p><a class="btn pri" download="akun-siswa.csv" href="${url}">${icon('upload')}${L('Unduh akun siswa (CSV)', 'Download student accounts (CSV)')}</a>`);
     }
@@ -152,7 +152,7 @@
         let n2;
         try { n2 = (await api('importCalendar', { events: B.calendar, replace: $('#bx-cal').checked })).length; }
         catch (e) {
-          if (!/Unknown action/.test(e.message)) throw e;
+          if (!/nknown action|tidak dikenal/.test(e.message)) throw e;
           n2 = 0; // older backend: one event at a time
           for (const ev of B.calendar) { await api('saveEvent', { event: ev }); n2++; el.innerHTML = `<span class="spin sm"></span> ${L('Kalender akademik', 'Academic calendar')} ${n2}/${B.calendar.length}…`; }
         }

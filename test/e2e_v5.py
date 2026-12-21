@@ -13,7 +13,7 @@ def watch(p):
     p.on('console', lambda m: m.type == 'error' and 'favicon' not in m.text and errors.append(m.text)); p.on('pageerror', lambda e: errors.append(str(e)))
     p.on('dialog', lambda d: d.accept())
 def login(p, u, pw):
-    p.goto(BASE + '/#/login'); p.wait_for_selector('#af'); p.fill('#u', u); p.fill('#p', pw); p.click('#go'); p.wait_for_selector('.menubar')
+    p.goto(BASE + '/#/login'); p.wait_for_selector('#af'); p.fill('#u', u); p.fill('#p', pw); p.click('#go'); p.wait_for_selector('.top')
 def close_modal(p): p.wait_for_selector('.mback', state='detached')
 
 os.makedirs('shots', exist_ok=True)
@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     # admin: owner diploma track + chat policy
     b = pw.chromium.launch(); o = b.new_context(viewport={'width': 1366, 'height': 900}).new_page(); watch(o)
     o.goto(BASE + '/#/login'); o.wait_for_selector('#af'); o.click('[data-mode="register"]')
-    o.fill('#rn', 'Muhammad Afta Jadid'); o.fill('#re', 'afta.jadid18@gmail.com'); o.fill('#rp', 'owner123'); o.fill('#rp2', 'owner123'); o.click('#go'); o.wait_for_selector('.menubar')
+    o.fill('#rn', 'Muhammad Afta Jadid'); o.fill('#re', 'afta.jadid18@gmail.com'); o.fill('#rp', 'owner123'); o.fill('#rp2', 'owner123'); o.click('#go'); o.wait_for_selector('.top')
     check('Siswa' in o.inner_text('.menubar'), 'Students menu visible for admin')
     o.click('#term'); o.wait_for_selector('#termin'); o.fill('#termin', 'Semester 1 - 2027/2028'); o.click('#termok'); o.wait_for_selector('#term:has-text("2027/2028")')
     check(True, 'admin sets the active term chip')

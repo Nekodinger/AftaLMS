@@ -76,7 +76,21 @@
       <nav class="menubar">
         ${menu.map(([h, ic, l, on, id, n]) => `<a href="${h}" class="${on ? 'on' : ''}" ${id ? `id="${id}"` : ''}>${ic.startsWith('<') ? ic : icon(ic)}${l}${id ? ' <span class="small muted">▾</span>' : ''}${n ? ` <span class="badge">${n}</span>` : ''}</a>`).join('')}
       </nav>
-      <main class="wrap" id="main">${inner}</main>`;
+      <main class="wrap" id="main">${inner}</main>
+      <nav class="bnav">
+        <a href="#/" class="${active === 'home' ? 'on' : ''}">${icon('home')}<span>${t('dashboard')}</span></a>
+        <a href="#/courses" class="${active === 'courses' || (cur && cur.kind !== 'club') ? 'on' : ''}">${icon('book')}<span>${t('courses')}</span></a>
+        <a href="#/timetable" class="${active === 'timetable' || active === 'calendar' ? 'on' : ''}">${icon('calendar')}<span>${L('Jadwal', 'Schedule')}</span></a>
+        <a href="#/chat" class="${active === 'chat' ? 'on' : ''}">${icon('chat')}<span>Chat</span>${S.chatUnread ? `<i class="nb">${S.chatUnread}</i>` : ''}</a>
+        <button id="bmore" class="${['cards', 'lessonplans', 'reports', 'diploma', 'clubs', 'students', 'admin', 'settings'].includes(active) || isAcad ? 'on' : ''}">${icon('more')}<span>${L('Lainnya', 'More')}</span></button>
+      </nav>`;
+    $('#bmore').onclick = () => {
+      const items = [[`#/cards`, App.cardIcon('both'), L('Kartu hijau & merah', 'Green & red cards')], ['#/calendar', icon('calendar'), L('Kalender akademik', 'Academic calendar')],
+        teacher ? ['#/lesson-plans', icon('journal'), L('Rencana Pembelajaran', 'Lesson Plans')] : null, ['#/reports', icon('file'), L('Rapor', 'Term Reports')], ['#/diploma', icon('target'), 'Diploma Track'], ['#/clubs', icon('users'), L('Klub / Ekskul', 'Clubs')],
+        u.admin ? ['#/students', icon('users'), t('students')] : null, u.admin ? ['#/admin', icon('shield'), t('admin')] : null, ['#/settings', icon('settings'), t('settings')]].filter(Boolean);
+      const m = App.modal(`<h2>${L('Menu', 'Menu')}</h2><div class="sheetgrid">${items.map(([h, ic, l]) => `<a href="${h}" data-close>${ic}<span>${l}</span></a>`).join('')}</div>`);
+      $$('a', m.el).forEach((a) => a.addEventListener('click', () => m.close()));
+    };
     $('#srch').onclick = () => App.palette();
     $('#m-courses').onclick = (e) => {
       e.preventDefault(); e.stopPropagation();

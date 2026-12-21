@@ -166,8 +166,12 @@
     const c = Teacher.getCourse(cid);
     const studs = C.courseStudents(cid);
     const tf = App.LS.get('gbtype', '');
-    const all = C.courseAssessments(cid);
+    // Columns grouped by category (in the standard category order), oldest first inside a category.
+    const ord = (ty) => { const i = TYPES.indexOf(ty); return i < 0 ? 99 : i; };
+    const all = C.courseAssessments(cid).slice().sort((a, b) => ord(a.type) - ord(b.type) || String(a.type).localeCompare(String(b.type)) || String(a.published_at || a.created_at).localeCompare(String(b.published_at || b.created_at)));
     const cols = tf ? all.filter((a) => a.type === tf) : all;
+    const groups = []; cols.forEach((a) => { const g = groups[groups.length - 1]; if (g && g.type === a.type) g.n++; else groups.push({ type: a.type, n: 1 }); });
+    const tc = (ty) => 'gt' + (ord(ty) % 10);
     ctx = { c, studs, cols };
     const kkm = Number(c.kkm) || 75;
     Teacher.courseShell(c, 'gradebook', `<div class="row between noprint" style="margin-bottom:8px">
@@ -177,14 +181,16 @@
       <div class="row"><span id="gbs" class="saving"></span><button id="dl">${t('download')}</button><button id="ul">${t('upload')}</button></div></div>
       <div class="legend"><span><b style="color:var(--ok)">80</b> = ${t('published')}</span><span><b style="color:var(--warn)">80</b> = ${t('unpublished')}</span><span>${App.lang() === 'id' ? 'Gunakan titik untuk desimal (80.5). Tempel langsung dari Excel. Klik judul kolom untuk menu.' : 'Use a dot for decimals (80.5). Paste straight from Excel. Click a column title for its menu.'}</span></div>
       ${!C.hasWeights(c) ? `<div class="card small" style="margin-bottom:8px;background:var(--warn-2)">${App.lang() === 'id' ? 'Bobot kategori belum diatur, jadi prediksi rapor masih kosong.' : 'No category weights yet, so the report prediction stays empty.'} <button class="link" id="wb2">${t('weights')}</button></div>` : ''}
-      ${studs.length && cols.length ? `<div class="gb"><table><thead><tr><th class="name">${t('name')}</th><th title="${t('prediction')}">${t('prediction')}</th>
-        ${cols.map((a) => `<th data-col="${a.id}" title="${esc(a.title)}"><div>${esc(a.title.length > 22 ? a.title.slice(0, 21) + '…' : a.title)}</div><div class="ty small">${esc(typeLabel(a.type))}</div><div class="small muted">${fmtDate(a.published_at || a.created_at)} · /${esc(a.max_score)}</div></th>`).join('')}</tr></thead>
+      ${studs.length && cols.length ? `<div class="gb"><table><thead><tr class="grp"><th class="name" rowspan="2">${t('name')}</th><th rowspan="2" class="predh" title="${t('prediction')}">${t('prediction')}</th>
+        ${groups.map((g) => `<th colspan="${g.n}" class="gh ${tc(g.type)}">${esc(typeLabel(g.type))}${C.hasWeights(c) && (c.weights || {})[g.type] ? ` <span class="gw">${esc((c.weights || {})[g.type])}%</span>` : ''} <span class="gn">${g.n}</span></th>`).join('')}</tr><tr class="colh">
+        ${cols.map((a, k) => `<th data-col="${a.id}" class="${tc(a.type)} ${k === 0 || cols[k - 1].type !== a.type ? 'gstart' : ''}" title="${esc(a.title)}"><div>${esc(a.title.length > 22 ? a.title.slice(0, 21) + '…' : a.title)}</div><div class="small muted">${fmtDate(a.published_at || a.created_at)} · /${esc(a.max_score)}</div></th>`).join('')}</tr></thead>
         <tbody>${studs.map((s, r) => `<tr><td class="name">${r + 1}. ${esc(s.name)}</td><td class="pred center" data-pred="${s.id}"></td>${cols.map((a, k) => {
-          if (!C.isAssigned(a, s.id)) return '<td class="center muted small">n/a</td>';
+          const gs = k === 0 || cols[k - 1].type !== a.type ? 'gstart' : '';
+          if (!C.isAssigned(a, s.id)) return `<td class="center muted small ${gs}">n/a</td>`;
           const sc = C.scoreOf(a.id, s.id); const sub = C.subOf(a.id, s.id);
-          return `<td><input data-a="${a.id}" data-s="${s.id}" data-r="${r}" data-k="${k}" value="${sc ? esc(sc.score) : ''}" class="${sc ? (sc.published ? 'pub' : 'unpub') : ''} ${sub && sub.late ? 'late' : ''}" title="${sub ? t('handedIn') + ' ' + fmtDate(sub.submitted_at, true) : ''}" inputmode="decimal"></td>`;
+          return `<td class="${gs}"><input data-a="${a.id}" data-s="${s.id}" data-r="${r}" data-k="${k}" value="${sc ? esc(sc.score) : ''}" class="${sc ? (sc.published ? 'pub' : 'unpub') : ''} ${sub && sub.late ? 'late' : ''}" title="${sub ? t('handedIn') + ' ' + fmtDate(sub.submitted_at, true) : ''}" inputmode="decimal"></td>`;
         }).join('')}</tr>`).join('')}</tbody>
-        <tfoot><tr><td class="name">${t('average')}</td><td></td>${cols.map((a) => `<td data-avg="${a.id}"></td>`).join('')}</tr></tfoot></table></div>`
+        <tfoot><tr><td class="name">${t('average')}</td><td></td>${cols.map((a, k) => `<td data-avg="${a.id}" class="${k === 0 || cols[k - 1].type !== a.type ? 'gstart' : ''}"></td>`).join('')}</tr></tfoot></table></div>`
         : `<div class="card empty">${!studs.length ? (App.lang() === 'id' ? 'Belum ada siswa di kelas ini.' : 'No students in this course yet.') : (App.lang() === 'id' ? 'Belum ada penilaian. Pakai Tambah cepat.' : 'No assessments yet. Use Quick add.')}</div>`}
       <p class="small muted">KKM ${kkm}</p>`);
     Teacher.bindJump('gradebook');

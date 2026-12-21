@@ -147,9 +147,9 @@
           ${L('Pertemuan terakhir', 'Last lesson')}: ${lastM ? fmtDate(lastM.date) : '–'}<br>${L('Jurnal terakhir', 'Last journal')}: ${lastJ ? fmtDate(lastJ.date) : '–'}</p>
           <p>${t('syllabus')}: <b>${tps.length}</b> ${L('topik', 'topics')} · ${noTopic} ${L('penilaian tanpa topik', 'assessments without a topic')}</p>
           ${topicAvg.length ? `<div class="small"><b>${L('Topik terlemah dulu', 'Weakest topics first')}</b>${topicAvg.slice(0, 5).map((x) => `<div class="row between"><span>${esc(x.tp.title)}</span><b>${C.fmt(x.avg)}</b></div>`).join('')}</div>` : ''}</div>
-        <div class="card"><h3>${L('Kelas paralel', 'Parallel classes')}</h3><table><thead><tr><th>${t('cls')}</th><th>${t('students')}</th><th>${t('assessments')}</th><th>${t('average')}</th><th>${t('attendance')}</th></tr></thead><tbody>
+        <div class="card"><h3>${L('Kelas paralel', 'Parallel classes')}</h3><div style="overflow-x:auto"><table><thead><tr><th>${t('cls')}</th><th>${t('students')}</th><th>${t('assessments')}</th><th>${t('average')}</th><th>${t('attendance')}</th></tr></thead><tbody>
           <tr><td><b>${esc(c.classes)}</b> <span class="small muted">(${L('ini', 'this')})</span></td><td>${me.students}</td><td>${me.assessments}</td><td>${C.fmt(me.avg)}</td><td>${me.att == null ? '–' : C.fmt(me.att, 0) + '%'}</td></tr>
-          ${parS.map((p) => `<tr class="click" data-c="${p.c.id}"><td>${esc(p.c.classes)}</td><td>${p.s.students}</td><td>${p.s.assessments}</td><td>${C.fmt(p.s.avg)}</td><td>${p.s.att == null ? '–' : C.fmt(p.s.att, 0) + '%'}</td></tr>`).join('')}</tbody></table>
+          ${parS.map((p) => `<tr class="click" data-c="${p.c.id}"><td>${esc(p.c.classes)}</td><td>${p.s.students}</td><td>${p.s.assessments}</td><td>${C.fmt(p.s.avg)}</td><td>${p.s.att == null ? '–' : C.fmt(p.s.att, 0) + '%'}</td></tr>`).join('')}</tbody></table></div>
           ${!parS.length ? `<p class="small muted">${L('Kelas lain dengan mapel dan tingkat yang sama akan muncul di sini.', 'Other courses with the same subject and grade appear here.')}</p>` : ''}</div>
         <div class="card"><h3>${L('Terbaru', 'Recent')}</h3>${acts.length ? acts.map((x) => `<div class="small" style="margin-bottom:6px"><span class="muted">${fmtDate(x.created_at)}</span> ${esc(x.text)}</div>`).join('') : `<p class="muted small">${t('noData')}</p>`}</div>
       </div>
