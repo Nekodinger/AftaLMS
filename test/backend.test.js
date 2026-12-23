@@ -459,3 +459,35 @@ console.log('backend: all checks passed');
   assert.strictEqual(call({ action: 'data', token: O }).calendar[0].end, '2027-01-03');
   console.log('backend v7: all checks passed');
 }
+
+// ---------- v8: presence, delivery and voice notes ----------
+{
+  const O = call({ action: 'login', username: 'afta.jadid18@gmail.com', password: 'owner123' }).token;
+  const Sari = call({ action: 'login', username: 'sari@school.id', password: 'guru1234' }).token;
+  const ownerId = call({ action: 'me', token: O }).id;
+  const sariId = call({ action: 'me', token: Sari }).id;
+  const audio = Buffer.from('fake-voice-bytes').toString('base64');
+  const s1 = call({ action: 'chatSend', token: O, toUserId: sariId, text: '', file: { name: 'voice.m4a', mime: 'audio/mp4', data: audio, kind: 'audio', dur: 6.6 } });
+  assert.strictEqual(s1.message.file.dur, 7, 'voice duration stored (rounded)');
+  assert.strictEqual(s1.message.file.kind, 'audio');
+  const f = call({ action: 'chatFile', token: Sari, id: s1.message.id });
+  assert.strictEqual(f.data, audio, 'recipient can fetch the bytes');
+  assert.strictEqual(f.mime, 'audio/mp4');
+  // a third person outside the DM cannot fetch it
+  const other = call({ action: 'adminUsers', token: O }).find((u) => u.role === 'student' && u.active !== false && u.status !== 'pending' && (u.email || u.username));
+  const pw = call({ action: 'adminResetPassword', token: O, id: other.id }).password;
+  const R = call({ action: 'login', username: other.email || other.username, password: pw }).token;
+  fail({ action: 'chatFile', token: R, id: s1.message.id });
+  // presence: Sari polled chat (chatFile is a chat action) -> online and delivered
+  const L = call({ action: 'chatList', token: O });
+  const p = L.presence[sariId];
+  assert.ok(p && p.on, 'Sari is online');
+  assert.ok(p.d >= s1.message.created_at, 'message counts as delivered');
+  // going offline
+  call({ action: 'bye', token: Sari });
+  assert.ok(!call({ action: 'chatList', token: O }).presence[sariId].on, 'offline after bye');
+  assert.ok(call({ action: 'chatList', token: O }).presence[sariId].s, 'last seen kept');
+  const op = call({ action: 'chatOpen', token: O, chatId: s1.chatId });
+  assert.ok(op.presence[sariId] && !op.presence[ownerId], 'chatOpen returns the other members only');
+  console.log('backend v8: all checks passed');
+}

@@ -499,8 +499,10 @@ function route(b) {
     try { return b.action === 'register' ? register(b) : b.action === 'forgotPassword' ? forgotPassword(b) : resetPassword(b); } finally { l.releaseLock(); }
   }
   var me = verify(b.token);
+  if (b.action === 'bye') { presenceMark(me, false, true); return { ok: true }; }
+  try { presenceMark(me, !!CHAT[b.action], false); } catch (err) { /* presence is best effort */ }
   var lock = null;
-  var reads = { me: 1, data: 1, thread: 1, chatList: 1, chatUnread: 1 };
+  var reads = { me: 1, data: 1, thread: 1, chatList: 1, chatUnread: 1, chatFile: 1 };
   if (!reads[b.action]) { lock = LockService.getScriptLock(); lock.waitLock(20000); }
   try {
     if (b.action === 'me') return publicUser(me);
@@ -1259,7 +1261,59 @@ function deleteCard(me, b) {
 /* ------------------------------------------------------------------ chat */
 
 var CHAT = { chatList: chatList, chatUnread: chatUnread, chatOpen: chatOpen, chatSend: chatSend, chatEdit: chatEdit, chatDelete: chatDelete,
-  chatReact: chatReact, chatPin: chatPin, chatCreateGroup: chatCreateGroup, chatSettings: chatSettings, chatLeave: chatLeave };
+  chatReact: chatReact, chatPin: chatPin, chatCreateGroup: chatCreateGroup, chatSettings: chatSettings, chatLeave: chatLeave, chatFile: chatFile };
+
+/* ---------------------------------------------------------- presence
+ * Online = an API call in the last 75 s (the app polls at least every 30 s while open).
+ * Delivered = the user's app fetched chat data after the message was sent.
+ * Precise values live in CacheService; ScriptProperties keep a copy every 10 min
+ * so "last seen" survives cache expiry without hitting the properties quota. */
+var PRES_ON_MS = 75 * 1000;
+function presenceMark(me, dlv, off) {
+  var c = CacheService.getScriptCache(), n = now(), put = {};
+  put['ps_' + me.id] = n + (off ? '|0' : '|1');
+  if (dlv) put['pd_' + me.id] = n;
+  c.putAll(put, 21600);
+  var last = c.get('pp_' + me.id);
+  if (off || !last || Date.now() - new Date(last).getTime() > 600000) {
+    var pp = {};
+    pp['seen_' + me.id] = n;
+    if (dlv) pp['dlv_' + me.id] = n;
+    PropertiesService.getScriptProperties().setProperties(pp);
+    c.put('pp_' + me.id, n, 21600);
+    c.remove('pall');
+  }
+}
+function presenceMap(ids) {
+  var c = CacheService.getScriptCache(), keys = [];
+  ids.forEach(function (id) { keys.push('ps_' + id, 'pd_' + id); });
+  var got = keys.length ? c.getAll(keys) : {};
+  var snap = c.get('pall'), props;
+  if (snap) props = JSON.parse(snap);
+  else {
+    var all = PropertiesService.getScriptProperties().getProperties();
+    props = {};
+    Object.keys(all).forEach(function (k) { if (/^(seen|dlv)_/.test(k)) props[k] = all[k]; });
+    try { c.put('pall', JSON.stringify(props), 120); } catch (err) { /* too big: skip */ }
+  }
+  var out = {}, t = Date.now();
+  ids.forEach(function (id) {
+    var ps = String(got['ps_' + id] || '').split('|');
+    var seen = ps[0] || props['seen_' + id] || '';
+    var d = got['pd_' + id] || props['dlv_' + id] || '';
+    if (seen || d) out[id] = { s: seen, d: d, on: ps[1] === '1' && t - new Date(ps[0]).getTime() < PRES_ON_MS };
+  });
+  return out;
+}
+
+/** Bytes of a chat attachment (voice notes play from a blob, not from a Drive link). */
+function chatFile(me, b) {
+  var x = ownMsg(me, b.id);
+  var f = x.m.file;
+  if (!f || !f.id || x.m.deleted === true) throw new Error('File tidak ditemukan.');
+  var blob = DriveApp.getFileById(f.id).getBlob();
+  return { name: f.name, mime: f.mime || blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+}
 var EDIT_WINDOW_MS = 24 * 3600 * 1000;
 
 function allowStudentDm() { return PropertiesService.getScriptProperties().getProperty('ALLOW_STUDENT_DM') === 'true'; }
@@ -1340,7 +1394,12 @@ function chatList(me) {
     c.sort = l ? l.created_at : (c.last_at || '');
   });
   chats.sort(function (a, b) { return String(b.sort).localeCompare(String(a.sort)); });
-  return { chats: chats, users: names, contacts: contacts(me).map(function (u) { return { id: u.id, name: u.name, role: u.role, 'class': u['class'] || '', photo: u.photo || '' }; }), allowStudentDm: allowStudentDm() };
+  var who = {};
+  chats.forEach(function (c) { (c.members || []).forEach(function (id) { who[id] = 1; }); });
+  var cts = contacts(me);
+  cts.forEach(function (u) { who[u.id] = 1; });
+  delete who[me.id];
+  return { presence: presenceMap(Object.keys(who)), now: now(), chats: chats, users: names, contacts: cts.map(function (u) { return { id: u.id, name: u.name, role: u.role, 'class': u['class'] || '', photo: u.photo || '' }; }), allowStudentDm: allowStudentDm() };
 }
 
 function chatUnread(me) {
@@ -1362,7 +1421,7 @@ function chatOpen(me, b) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { markRead(me, ch.id); } finally { lock.releaseLock(); }
   var ids = {}; ids[ch.id] = 1;
-  return { chat: ch, messages: msgs.map(msgOut), reads: readMap(ids)[ch.id] || {}, pinned: all.filter(function (m) { return m.pinned === true && !m.deleted; }).map(msgOut), total: all.length };
+  return { chat: ch, presence: presenceMap((ch.members || []).filter(function (id) { return id !== me.id; })), now: now(), messages: msgs.map(msgOut), reads: readMap(ids)[ch.id] || {}, pinned: all.filter(function (m) { return m.pinned === true && !m.deleted; }).map(msgOut), total: all.length };
 }
 
 function msgOut(m) {
@@ -1390,7 +1449,7 @@ function chatSend(me, b) {
   if (ch.only_admins && (ch.admins || []).indexOf(me.id) < 0 && !isAdmin(me)) throw new Error('Hanya admin grup yang bisa mengirim pesan di sini.');
   var text = String(b.text || '').slice(0, 4000);
   var file = null;
-  if (b.file) { file = saveFile(b.file.name, b.file.mime, b.file.data); file.kind = b.file.kind || (/^image\//.test(b.file.mime) ? 'image' : /^audio\//.test(b.file.mime) ? 'audio' : 'file'); file.mime = b.file.mime; }
+  if (b.file) { file = saveFile(b.file.name, b.file.mime, b.file.data); file.kind = b.file.kind || (/^image\//.test(b.file.mime) ? 'image' : /^audio\//.test(b.file.mime) ? 'audio' : 'file'); file.mime = b.file.mime; if (b.file.dur) file.dur = Math.max(0, Math.min(3600, Math.round(Number(b.file.dur) || 0))); }
   if (!text.trim() && !file) throw new Error('Pesan kosong.');
   if (b.replyTo && !rows('Messages').some(function (m) { return m.id === b.replyTo && m.chat_id === ch.id; })) b.replyTo = '';
   var m = insert('Messages', { chat_id: ch.id, sender_id: me.id, text: text, file: file, reply_to: b.replyTo || '', deleted: false, pinned: false, reactions: {} });

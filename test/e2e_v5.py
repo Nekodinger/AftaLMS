@@ -101,7 +101,7 @@ with sync_playwright() as pw:
     # teacher sees read receipts, reaction and the DM
     g.evaluate('ChatState.listAt = 0'); g.wait_for_timeout(5500)
     check(g.locator('.cmsg:has-text("Baik Pak")').count() == 1, 'teacher receives the reply by polling')
-    check('✓✓' in g.locator('.cmsg.mine .tk').first.inner_text() and 'Dibaca 1/' in g.locator('.cmsg.mine .tk').first.get_attribute('title'), 'double tick + "read by 1/N" after a student read it (blue only when all read)')
+    check('dibaca 1/' in g.locator('.cmsg.mine .tk').first.get_attribute('title') and g.locator('.cmsg.mine .tk svg').count() >= 1, 'svg tick + "read by 1/N" after a student read it (blue only when all read)')
     check(g.locator('.rx button:has-text("👍")').count() == 1, 'reaction visible to the teacher')
     check(g.locator('.crow:has-text("Aisyah") .ubadge').count() == 1, 'DM from student appears with unread count')
     g.click('.crow:has-text("Aisyah")'); g.wait_for_selector('.cmsg:has-text("nomor 3")')

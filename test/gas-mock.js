@@ -82,13 +82,13 @@ function createRuntime(opts = {}) {
   const ctx = {
     console,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; }, setProperties: (o) => { Object.assign(props, o); }, getProperties: () => Object.assign({}, props) }) },
     DriveApp: {
       createFolder: () => folder, getFolderById: () => folder,
-      getFileById: (id) => ({ setTrashed: () => { delete files[id]; } }),
+      getFileById: (id) => ({ setTrashed: () => { delete files[id]; }, getBlob: () => ({ getBytes: () => (files[id] || {}).bytes || Buffer.alloc(0), getContentType: () => (files[id] || {}).mime || 'application/octet-stream' }) }),
       Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
     },
-    CacheService: { getScriptCache: () => ({ put: (k, v) => { cache[k] = String(v); }, get: (k) => (k in cache ? cache[k] : null), remove: (k) => { delete cache[k]; } }) },
+    CacheService: { getScriptCache: () => ({ put: (k, v) => { cache[k] = String(v); }, get: (k) => (k in cache ? cache[k] : null), remove: (k) => { delete cache[k]; }, putAll: (o) => { Object.keys(o).forEach((k) => { cache[k] = String(o[k]); }); }, getAll: (ks) => { const r = {}; ks.forEach((k) => { if (k in cache) r[k] = cache[k]; }); return r; } }) },
     MailApp: { sendEmail: (to, subject, body) => { mails.push({ to, subject, body }); } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: {

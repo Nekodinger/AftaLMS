@@ -151,7 +151,7 @@
     const list = (D().termReports || []).slice().sort((a, b) => String(b.term).localeCompare(String(a.term)));
     const by = {}; list.forEach((r) => (by[r.term] = by[r.term] || []).push(r));
     Teacher.shell(`<div class="hero"><h1>${L('Rapor', 'Term Reports')}</h1></div>${Object.keys(by).length ? Object.keys(by).map((tm) => `<div class="card" style="margin-bottom:14px"><h3>${esc(tm)}</h3><div class="tbl"><table><thead><tr><th>${t('courses')}</th><th>${L('Nilai', 'Mark')}</th><th>${L('Predikat', 'Grade')}</th><th>${L('Komentar', 'Comment')}</th></tr></thead><tbody>
-      ${by[tm].map((r) => { const c = D().byId[r.course_id] || {}; return `<tr><td><b>${esc(c.subject || '')}</b><div class="small muted">${esc(c.teacher_name || '')}</div></td><td><b>${esc(r.mark)}</b></td><td>${esc(r.grade)}</td><td class="pre small">${esc(r.comment)}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') : `<div class="card empty">${L('Belum ada rapor yang diterbitkan.', 'No reports published yet.')}</div>`}`, 'reports');
+      ${by[tm].map((r) => { const c = D().byId[r.course_id] || {}; return `<tr><td><b>${esc(c.subject || '')}</b><div class="small muted">${esc(c.teacher_name || '')}</div></td><td><b>${esc(r.mark)}</b></td><td>${esc(r.grade)}</td><td class="pre small">${App.linkify(r.comment)}</td></tr>`; }).join('')}</tbody></table></div></div>`).join('') : `<div class="card empty">${L('Belum ada rapor yang diterbitkan.', 'No reports published yet.')}</div>`}`, 'reports');
   }
 
   /* ---------------- diploma track ---------------- */
@@ -180,7 +180,7 @@
     if (!isT()) {
       const done = reqs.filter((q) => (Number((rec(q.id, S.user.id) || {}).value) || 0) >= Number(q.target)).length;
       Teacher.shell(`<div class="hero"><h1>Diploma Track</h1><div class="muted">${done} / ${reqs.length} ${L('syarat terpenuhi', 'requirements met')}</div></div>
-        <div class="grid">${reqs.map((q) => { const r = rec(q.id, S.user.id) || {}; return `<div class="card"><div class="small muted">${esc(q.category || '')}</div><b>${esc(q.title)}</b>${bar(r.value, q.target)}${q.description ? `<p class="small muted">${esc(q.description)}</p>` : ''}${r.evidence ? `<a class="small" href="${esc(r.evidence)}" target="_blank" rel="noopener">${L('Bukti', 'Evidence')}</a>` : ''}</div>`; }).join('') || `<div class="card empty">${t('noData')}</div>`}</div>`, 'diploma');
+        <div class="grid">${reqs.map((q) => { const r = rec(q.id, S.user.id) || {}; return `<div class="card"><div class="small muted">${esc(q.category || '')}</div><b>${esc(q.title)}</b>${bar(r.value, q.target)}${q.description ? `<p class="small muted pre">${App.linkify(q.description)}</p>` : ''}${r.evidence ? `<a class="small" href="${esc(r.evidence)}" target="_blank" rel="noopener">${L('Bukti', 'Evidence')}</a>` : ''}</div>`; }).join('') || `<div class="card empty">${t('noData')}</div>`}</div>`, 'diploma');
       return;
     }
     const admin = S.user.admin;
