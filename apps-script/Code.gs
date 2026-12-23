@@ -1371,14 +1371,19 @@ function summarize(me, chats) {
   var ids = {};
   chats.forEach(function (c) { ids[c.id] = 1; });
   var reads = readMap(ids);
-  var last = {}, unread = {};
+  var last = {}, unread = {}, mention = {};
+  var first = String(me.name || '').trim().split(/\s+/)[0].toLowerCase() || '\u0000';
   rows('Messages').forEach(function (m) {
     if (!ids[m.chat_id]) return;
     if (!last[m.chat_id] || last[m.chat_id].created_at <= m.created_at) last[m.chat_id] = m;
     var mine = (reads[m.chat_id] || {})[me.id] || '';
-    if (m.sender_id !== me.id && !m.deleted && m.created_at > mine) unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
+    if (m.sender_id !== me.id && !m.deleted && m.created_at > mine) {
+      unread[m.chat_id] = (unread[m.chat_id] || 0) + 1;
+      var tx = String(m.text || '').toLowerCase();
+      if (tx.indexOf('@') >= 0 && (tx.indexOf('@' + first) >= 0 || /@(semua|all)\b/.test(tx))) mention[m.chat_id] = true;
+    }
   });
-  return { last: last, unread: unread };
+  return { last: last, unread: unread, mention: mention };
 }
 
 function chatList(me) {
@@ -1390,6 +1395,7 @@ function chatList(me) {
     var l = sm.last[c.id];
     c.last = l ? { text: l.deleted ? '' : (l.text || (l.file ? '[' + (l.file.kind || 'file') + '] ' + l.file.name : '')), sender_id: l.sender_id, deleted: l.deleted === true, created_at: l.created_at } : null;
     c.unread = sm.unread[c.id] || 0;
+    c.mention = !!sm.mention[c.id];
     if (c.type === 'dm') { var other = (c.members || []).filter(function (id) { return id !== me.id; })[0]; c.title = (names[other] || {}).name || 'Chat'; c.peer = other; }
     c.sort = l ? l.created_at : (c.last_at || '');
   });

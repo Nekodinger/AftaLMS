@@ -608,3 +608,5 @@ html[data-theme="slate"] { --pri: #475569; --pri-d: #334155; --pri-2: #eef2f6; -
 a.xlink { color: var(--pri-d); text-decoration: underline; text-underline-offset: 2px; word-break: break-word; }
 .cmsg.mine a.xlink { color: inherit; }
 .chwho:focus { outline: none; } .chwho:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; border-radius: 10px; }
+.cmention { max-height: 240px; overflow-y: auto; } .cmention button.on { background: var(--pri-2); }
+.ubadge.at { background: var(--pri); margin-right: 4px; }

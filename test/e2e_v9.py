@@ -124,6 +124,21 @@ with sync_playwright() as pw:
     st = g.inner_text('#cst').strip()
     check(st.startswith('terakhir dilihat hari ini'), f'after leaving: "{st}"')
 
+    # @mention in a group chat
+    g.goto(BASE + '/#/chat'); g.wait_for_selector('.crow'); g.click('.crow:has-text("10 A")'); g.wait_for_selector('#ct')
+    g.click('#ct'); g.keyboard.type('Tolong cek ya @')
+    g.wait_for_selector('#cmen:not([hidden]) button')
+    check('semua' in g.locator('#cmen button').first.inner_text() and g.locator('#cmen button').count() >= 10, '@ lists every member (scrollable) plus @semua for teachers')
+    g.keyboard.type('ais'); g.keyboard.press('Enter')
+    check(g.input_value('#ct').endswith('@Aisyah Putri '), 'picking a member inserts the name')
+    g.keyboard.press('Enter'); g.wait_for_selector('.cmsg.mine .mention:has-text("@Aisyah Putri")')
+    s2 = b.new_context(viewport={'width': 390, 'height': 800}, is_mobile=True).new_page(); watch(s2, 'student2')
+    login(s2, S1['username'], S1['pin']); s2.goto(BASE + '/#/chat'); s2.wait_for_selector('.crow')
+    check(s2.locator('.crow:has-text("10 A") .ubadge.at').count() == 1, 'mentioned student sees the @ badge on the class chat')
+    s2.click('.crow:has-text("10 A")'); s2.wait_for_selector('.mention.me')
+    check(True, 'mention highlighted for the mentioned student')
+    s2.screenshot(path='shots/v9_mention.png')
+
     # course texts: links too
     html = g.evaluate("App.linkify('Baca bit.ly/fisika12 atau https://sikl.sch.id/info.')")
     check('href="https://bit.ly/fisika12"' in html and 'href="https://sikl.sch.id/info"' in html and html.endswith('</a>.'), 'course text links (bare domain, trailing dot kept outside)')

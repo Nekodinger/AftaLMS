@@ -51,7 +51,7 @@
     const links = [];
     let h = App.linkHtml(esc(s)).replace(/<a [^>]*>.*?<\/a>/g, (a) => `\u0001${links.push(a) - 1}\u0001`);
     h = h.replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_/g, '$1<i>$2</i>').replace(/~([^~\n]+)~/g, '<s>$1</s>').replace(/`([^`\n]+)`/g, '<code>$1</code>');
-    h = h.replace(/(^|[\s(])@([A-Za-zÀ-ÿ0-9_.]+(?: [A-Z][A-Za-zÀ-ÿ]+)?)/g, (m0, pre, n) => `${pre}<span class="mention ${S.user.name && S.user.name.toLowerCase().startsWith(n.toLowerCase()) ? 'me' : ''}">@${n}</span>`);
+    h = h.replace(/(^|[\s(])@([A-Za-zÀ-ÿ0-9_.]+(?: [A-Z][A-Za-zÀ-ÿ]+)?)/g, (m0, pre, n) => `${pre}<span class="mention ${(S.user.name && S.user.name.toLowerCase().startsWith(n.toLowerCase())) || /^(semua|all)$/i.test(n) ? 'me' : ''}">@${n}</span>`);
     h = h.replace(/\u0001(\d+)\u0001/g, (m0, i) => links[i]);
     if (C.q) { const re = new RegExp('(' + C.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi'); h = h.replace(/(<[^>]+>)|([^<]+)/g, (m0, tag, txt) => tag || txt.replace(re, '<mark>$1</mark>')); }
     return h;
@@ -129,7 +129,7 @@
     if (filt === 'grp') list = list.filter((c) => c.type !== 'dm');
     const people = q ? C.contacts.filter((u) => u.name.toLowerCase().includes(q) && !C.list.some((c) => c.type === 'dm' && c.peer === u.id)) : [];
     el.innerHTML = list.map((c) => `<a class="crow ${C.cur && C.cur.id === c.id ? 'on' : ''}" href="#/chat/${encodeURIComponent(c.id)}">${chatIcon(c)}<span class="grow cmid"><span class="row between"><b class="ell">${esc(c.title)}</b><span class="small ${c.unread ? 'unr' : 'muted'}">${listTime(c.last ? c.last.created_at : '')}</span></span>
-        <span class="row between"><span class="small muted ell">${c.last ? (c.last.sender_id === me() ? (c.last.deleted ? '' : `<span class="tk">${SV.one}</span> `) : c.type !== 'dm' ? esc(uname(c.last.sender_id).split(' ')[0]) + ': ' : '') + esc(c.last.deleted ? L('🚫 Pesan dihapus', '🚫 Message deleted') : lastText(c.last.text)) : `<i>${c.type === 'course' ? L('Chat kelas', 'Class chat') : L('Belum ada pesan', 'No messages yet')}</i>`}</span>${c.unread ? `<span class="ubadge">${c.unread}</span>` : ''}${c.only_admins ? '<span class="small muted">📢</span>' : ''}</span></span></a>`).join('') +
+        <span class="row between"><span class="small muted ell">${c.last ? (c.last.sender_id === me() ? (c.last.deleted ? '' : `<span class="tk">${SV.one}</span> `) : c.type !== 'dm' ? esc(uname(c.last.sender_id).split(' ')[0]) + ': ' : '') + esc(c.last.deleted ? L('🚫 Pesan dihapus', '🚫 Message deleted') : lastText(c.last.text)) : `<i>${c.type === 'course' ? L('Chat kelas', 'Class chat') : L('Belum ada pesan', 'No messages yet')}</i>`}</span>${c.mention ? '<span class="ubadge at">@</span>' : ''}${c.unread ? `<span class="ubadge">${c.unread}</span>` : ''}${c.only_admins ? '<span class="small muted">📢</span>' : ''}</span></span></a>`).join('') +
       (people.length ? `<div class="small muted" style="padding:10px 14px 4px">${L('Kontak', 'Contacts')}</div>` + people.map((u) => `<a class="crow" href="#/chat/u:${u.id}"><span class="avw">${avatar(u.name, '', u.photo)}${dot(u.id)}</span><span class="grow cmid"><b>${esc(u.name)}</b><span class="small muted">${u.role === 'teacher' ? t('teacher') : esc(u['class'] || t('student'))}</span></span></a>`).join('') : '') ||
       `<div class="muted small" style="padding:16px">${L('Belum ada percakapan.', 'No conversations yet.')}</div>`;
   }
@@ -355,7 +355,7 @@
       <div class="crow2"><button class="sm ib" id="cem" title="Emoji">${icon('smile')}</button>${C.edit ? '' : `<label class="sm ib" title="${L('Lampiran', 'Attach')}">${icon('paperclip')}<input type="file" id="cf" hidden multiple></label>`}
         <textarea id="ct" rows="1" placeholder="${L('Ketik pesan', 'Type a message')}"></textarea>
         <button class="pri ib" id="cs" title="${L('Kirim', 'Send')}">${icon('send')}</button>${C.edit ? '' : `<button class="sm ib" id="cmic" title="${L('Pesan suara', 'Voice note')}">${icon('mic')}</button>`}</div>
-      <div class="small muted chint">${L('Enter kirim · Shift+Enter baris baru · *tebal* _miring_ ~coret~ · @ sebut nama · klik dua kali pesan untuk membalas', 'Enter to send · Shift+Enter new line · *bold* _italic_ ~strike~ · @ to mention · double-click a message to reply')}</div>`;
+      <div class="small muted chint">${L('Enter kirim · Shift+Enter baris baru · *tebal* _miring_ ~coret~ · ketik @ untuk memanggil anggota grup · klik dua kali pesan untuk membalas · tekan lama / klik kanan pesan untuk edit atau hapus', 'Enter to send · Shift+Enter new line · *bold* _italic_ ~strike~ · type @ to mention a member · double-click a message to reply · long-press / right-click a message to edit or delete')}</div>`;
     const ta = $('#ct');
     const x = $('#cxx'); if (x) x.onclick = () => { C.reply = null; C.edit = null; drawComposer(); };
     $('#cem').onclick = () => { $('#cemo').hidden = !$('#cemo').hidden; };
@@ -363,7 +363,8 @@
     ta.oninput = () => { autosize(ta); mention(ta); try { sessionStorage.setItem('draft_' + (C.cur.id || C.cur.peer), ta.value); } catch (e) { /* */ } };
     ta.onkeydown = (e) => {
       const men = $('#cmen');
-      if (!men.hidden && (e.key === 'Enter' || e.key === 'Tab')) { const f = $('button', men); if (f) { e.preventDefault(); f.click(); return; } }
+      if (!men.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); mentionMove(e.key === 'ArrowDown' ? 1 : -1); return; }
+      if (!men.hidden && (e.key === 'Enter' || e.key === 'Tab')) { const f = $('button.on', men) || $('button', men); if (f) { e.preventDefault(); f.click(); return; } }
       if (e.key === 'Escape') { men.hidden = true; if (C.reply || C.edit) { C.reply = null; C.edit = null; drawComposer(); } }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
       if (e.key === 'ArrowUp' && !ta.value) { const last = [...C.msgs].reverse().find((m) => m.sender_id === me() && !m.deleted && m.text); if (last) { e.preventDefault(); C.edit = last; drawComposer(); $('#ct').value = last.text; } }
@@ -383,20 +384,28 @@
   function mention(ta) {
     const men = $('#cmen');
     const before = ta.value.slice(0, ta.selectionStart);
-    const m = before.match(/@([^\s@]{0,20})$/);
+    const m = before.match(/(?:^|\s)@([^\s@]{0,20})$/);
     if (!m || C.cur.type === 'dm') { men.hidden = true; return; }
     const q = m[1].toLowerCase();
-    const list = (C.cur.members || []).filter((id) => id !== me()).map((id) => ({ id, name: uname(id) })).filter((u) => u.name.toLowerCase().includes(q)).slice(0, 6);
+    const list = (C.cur.members || []).filter((id) => id !== me()).map((id) => ({ id, name: uname(id), sub: (C.users[id] || {}).role === 'teacher' ? t('teacher') : '' }))
+      .filter((u) => u.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || u.name.toLowerCase().includes(q)).sort((x, y) => x.name.localeCompare(y.name));
+    if (S.user.role === 'teacher' && ('semua'.startsWith(q) || 'all'.startsWith(q))) list.unshift({ id: '', name: 'semua', sub: L('Sebut semua anggota', 'Mention everyone') });
     if (!list.length) { men.hidden = true; return; }
     men.hidden = false;
-    men.innerHTML = list.map((u) => `<button type="button" data-n="${esc(u.name)}">${uav(u.id, 'sm')} ${esc(u.name)}</button>`).join('');
+    men.innerHTML = list.map((u, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-n="${esc(u.name)}">${u.id ? uav(u.id, 'sm') : `<span class="avatar sm cgrp">@</span>`} <span class="grow">${esc(u.name)}${u.sub ? `<br><span class="small muted">${esc(u.sub)}</span>` : ''}</span></button>`).join('');
+    const tok = m[0].length - (m[0].startsWith('@') ? 0 : 1);
     $$('button', men).forEach((b) => (b.onclick = () => {
       const nm = b.dataset.n.split(' ').slice(0, 2).join(' ');
-      const start = ta.selectionStart - m[0].length;
+      const start = ta.selectionStart - tok;
       ta.value = ta.value.slice(0, start) + '@' + nm + ' ' + ta.value.slice(ta.selectionStart);
       ta.selectionStart = ta.selectionEnd = start + nm.length + 2;
       men.hidden = true; ta.focus();
     }));
+  }
+  function mentionMove(d) {
+    const bs = $$('#cmen button'); if (!bs.length) return;
+    let i = bs.findIndex((x) => x.classList.contains('on')); bs[i] && bs[i].classList.remove('on');
+    i = (i + d + bs.length) % bs.length; bs[i].classList.add('on'); bs[i].scrollIntoView({ block: 'nearest' });
   }
 
   async function send(extra) {
